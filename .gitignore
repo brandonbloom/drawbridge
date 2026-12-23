@@ -1,0 +1,16 @@
+.DS_Store
+.build/
+DerivedData/
+xcuserdata/
+.env
+.env.*
+.dev.vars*
+.wrangler/
+*.p12
+*.key
+*.pem
+*.sqlite*
+*.db
+*.ics
+*.eml
+*.xcresult/
