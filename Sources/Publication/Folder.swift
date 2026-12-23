@@ -16,7 +16,9 @@ public final class Folder: Destination {
     do {
       if policy == .preserveBoth, let artifact {
         sibling =
-          try Self.observe(directory, Self.name(for: artifact.revision), artifact) == .unexpected
+          try Self.observe(
+            directory, Self.name(for: artifact.revision, type: artifact.fileType), artifact)
+          == .unexpected
       } else {
         sibling = false
       }
@@ -28,10 +30,12 @@ public final class Folder: Destination {
 
   deinit { close(directory) }
 
-  public static func name(for revision: String) -> String { revision + ".txt" }
+  public static func name(for revision: String, type: Artifact.FileType = .txt) -> String {
+    revision + "." + type.rawValue
+  }
 
   public func filename(for artifact: Artifact) -> String {
-    sibling ? artifact.revision + "-copy.txt" : Self.name(for: artifact.revision)
+    Self.name(for: artifact.revision + (sibling ? "-copy" : ""), type: artifact.fileType)
   }
 
   public func observe(_ artifact: Artifact) throws -> Observation {

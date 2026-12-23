@@ -8,7 +8,7 @@ private enum Page: Hashable {
 }
 
 extension Remote {
-  fileprivate var title: String {
+  var title: String {
     switch self {
     case .discard: "Discard"
     case .folder: "Folder"
@@ -41,11 +41,20 @@ public struct InspectorView: View {
   public var body: some View {
     NavigationSplitView {
       List(selection: $page) {
-        Section("Fictional samples") {
-          ForEach(Example.allCases, id: \.self) { sample in
+        Section("Text samples") {
+          ForEach(Example.allCases.filter { $0.calendar == nil }, id: \.self) { sample in
             Label(
               sample.rawValue.capitalized,
               systemImage: sample == .dinner ? "fork.knife" : "airplane"
+            )
+            .tag(Page.sample(sample))
+          }
+        }
+        Section("Calendar samples") {
+          ForEach(Example.allCases.filter { $0.calendar != nil }, id: \.self) { sample in
+            Label(
+              sample.rawValue.capitalized,
+              systemImage: sample == .agenda ? "calendar" : "calendar.badge.clock"
             )
             .tag(Page.sample(sample))
           }
@@ -80,23 +89,8 @@ public struct InspectorView: View {
         }
       }
       .inspector(isPresented: $showingHistory) {
-        List(history) { receipt in
-          DisclosureGroup {
-            VStack(alignment: .leading, spacing: 6) {
-              Text(receipt.masked).textSelection(.enabled)
-              Text("\(receipt.replacements) masked · \(receipt.rule)").font(.caption)
-              Text(receipt.revision).font(.caption.monospaced()).textSelection(.enabled)
-            }.foregroundStyle(.secondary)
-          } label: {
-            VStack(alignment: .leading) {
-              Text("#\(receipt.id) · \(receipt.remote.title)").bold()
-              Text(receipt.outcome.rawValue.capitalized).foregroundStyle(.secondary)
-            }
-          }
-          .padding(.vertical, 4)
-        }
-        .overlay { if history.isEmpty { Text("No pushes yet").foregroundStyle(.secondary) } }
-        .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
+        HistoryPanel(history: $history, store: store, busy: busy)
+          .inspectorColumnWidth(min: 220, ideal: 275, max: 380)
       }
     }
     .frame(minWidth: 760, minHeight: 500)

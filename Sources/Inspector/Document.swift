@@ -18,6 +18,27 @@ struct Document: View {
   let inspectRule: () -> Void
   @State private var showingDecision = false
 
+  private var decisionLabel: String {
+    switch example {
+    case .availability: "Free intervals only"
+    case .agenda: "Notes omitted · Booking reference masked"
+    default: masks.isEmpty ? "No matches" : "Booking reference masked"
+    }
+  }
+
+  private var reason: String {
+    switch example {
+    case .availability:
+      "Overlapping events form one busy interval. Only gaps in the selected window are published. Titles, notes and individual event IDs are excluded."
+    case .agenda:
+      "Each event keeps its times and title. Notes are excluded before scanning. The title keeps the flight number and masks the booking reference."
+    default:
+      masks.isEmpty
+        ? "Title passes through unchanged."
+        : "The flight number stays visible. Only the booking reference is replaced."
+    }
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       Picker("View", selection: $stage) {
@@ -26,10 +47,26 @@ struct Document: View {
       .pickerStyle(.segmented)
       .labelsHidden()
       if stage == .source || stage == .compare {
-        part("Fictional source", AttributedString(example.text))
+        part(
+          example.calendar == nil ? "Fictional source" : "Fictional events · UTC",
+          AttributedString(example.text))
       }
       if stage != .source {
-        part("Proposed text", annotated)
+        DisclosureGroup(isExpanded: $showingDecision) {
+          VStack(alignment: .leading, spacing: 8) {
+            Text(reason)
+            HStack {
+              Text(rule).font(.caption.monospaced()).foregroundStyle(.secondary)
+              Spacer()
+              if example != .availability { Button("Inspect Rule…", action: inspectRule) }
+            }
+          }.padding(.top, 6)
+        } label: {
+          Label(
+            decisionLabel,
+            systemImage: masks.isEmpty ? "checkmark.circle" : "eye.slash")
+        }
+        part(example.calendar == nil ? "Proposed text" : "Proposed iCalendar file · UTC", annotated)
           .environment(
             \.openURL,
             OpenURLAction { url in
@@ -37,26 +74,12 @@ struct Document: View {
               showingDecision = true
               return .handled
             })
-        DisclosureGroup(isExpanded: $showingDecision) {
-          VStack(alignment: .leading, spacing: 8) {
-            Text(
-              masks.isEmpty
-                ? "Title passes through unchanged."
-                : "The flight number stays visible. Only the booking reference is replaced.")
-            HStack {
-              Text(rule).font(.caption.monospaced()).foregroundStyle(.secondary)
-              Spacer()
-              Button("Inspect Rule…", action: inspectRule)
-            }
-          }.padding(.top, 6)
-        } label: {
-          Label(
-            masks.isEmpty ? "No matches" : "Booking reference masked",
-            systemImage: masks.isEmpty ? "checkmark.circle" : "eye.slash")
-        }
+
       }
     }
-    .onChange(of: stage) { showingDecision = stage == .detection }
+    .onChange(of: stage, initial: true) {
+      showingDecision = stage == .detection || (stage == .compare && example.calendar != nil)
+    }
     .onChange(of: example) { showingDecision = false }
   }
 
@@ -83,7 +106,13 @@ struct Document: View {
   private func part(_ caption: String, _ value: AttributedString) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(caption).font(.headline).foregroundStyle(.secondary)
-      Text(value).font(.title3.monospaced()).textSelection(.enabled)
+      if example.calendar != nil {
+        ScrollView(.horizontal) {
+          Text(value).font(.body.monospaced()).fixedSize().textSelection(.enabled)
+        }
+      } else {
+        Text(value).font(.title3.monospaced()).textSelection(.enabled)
+      }
     }
     .padding(18)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,4 +128,16 @@ struct Document: View {
     rule: Profile.version, stage: .constant(.compare)
   ) {}
   .padding().frame(width: 600, height: 390)
+}
+
+#Preview("Availability comparison") {
+  if let output = try? Profile.project(.availability).0 {
+    ScrollView {
+      Document(
+        example: .availability, masked: String(decoding: output.bytes, as: UTF8.self),
+        masks: [], rule: Example.availability.policy, stage: .constant(.compare)
+      ) {}
+      .padding()
+    }.frame(width: 740, height: 580)
+  }
 }

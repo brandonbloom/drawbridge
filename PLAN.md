@@ -7,10 +7,13 @@
 - [x] Development CLI and sandboxed Mac shell, shared fixture operations, Swift Testing and a SwiftBook comparison preview.
 - [x] Approval-bound single-blob plans, simulated delivery, GRDB receipts and immutable fixture folder exports.
 - [x] One narrow booking-reference scrubber, source and masked views, comparison and receipt history.
-- [ ] Test delayed and reordered evidence with a scripted remote. Add per-key baselines, explicit removals and configurable conflict policies.
+- [x] Per-key baselines, two folder conflict policies and six scripted replays with delayed, duplicated and reordered evidence.
+- [x] Draft-only rule workbench, recorded mask spans, cleanup previews and age-based receipt thinning.
+- [x] Synthetic UTC agenda and availability through both destinations, plus independent parser verification.
+- [ ] Add managed removals with revalidation, model additional time zones and recurring exceptions, and test publisher recovery across restarts.
 - [ ] Build the declarative detector registry, annotation inspector, policy workbench and replay documents before live sources.
 
-The phase descriptions below are acceptance targets. The fixture build implements parts of phases 1–4. Keep the real-data gate closed.
+The phase descriptions below are acceptance targets. The fixture build implements parts of phases 1–5 and the history portion of phase 8. Keep the real-data gate closed.
 
 ## Working agreements
 

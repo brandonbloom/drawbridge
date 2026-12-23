@@ -9,6 +9,8 @@ public enum Remote: String, CaseIterable, Codable, Sendable {
 
 public struct Receipt: Codable, Sendable, Identifiable {
   public let id: Int
+  public let recordedAt: Date
+  public let payloadExpired: Bool
   public let key: String
   public let masks: [Range<Int>]
   public let outputName: String?
@@ -22,7 +24,8 @@ public struct Receipt: Codable, Sendable, Identifiable {
 
 /// Local fixtures only. No arbitrary source paths, credentials or live adapters.
 public final class Workspace: Sendable {
-  private let queue: DatabaseQueue
+  let queue: DatabaseQueue
+  let clock: @Sendable () -> Date
   public let output: URL
 
   public static func development(id: UUID? = nil) throws -> Workspace {
@@ -39,7 +42,8 @@ public final class Workspace: Sendable {
         .appending(path: "default"))
   }
 
-  public init(root: URL) throws {
+  public init(root: URL, clock: @escaping @Sendable () -> Date = { Date() }) throws {
+    self.clock = clock
     output = root.appending(path: "Exports")
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     var config = Configuration()
@@ -81,6 +85,16 @@ public final class Workspace: Sendable {
           WHERE id IN (SELECT MAX(id) FROM receipt GROUP BY remote, item)
           """)
     }
+    migrations.registerMigration("history-v3") { db in
+      // Older fixture receipts have no timestamp. Start their retention window on migration.
+      try db.execute(
+        sql: """
+          ALTER TABLE receipt ADD COLUMN recorded REAL NOT NULL DEFAULT 0;
+          ALTER TABLE receipt ADD COLUMN expired INTEGER NOT NULL DEFAULT 0;
+          """)
+      try db.execute(
+        sql: "UPDATE receipt SET recorded = ?", arguments: [clock().timeIntervalSince1970])
+    }
     try migrations.migrate(queue)
   }
 
@@ -88,7 +102,7 @@ public final class Workspace: Sendable {
     -> (Review, Artifact, any Destination)
   {
     let scrubbed = try Profile.inspect(example)
-    let artifact = Artifact(bytes: Data(scrubbed.text.utf8))
+    let artifact = scrubbed.artifact
     let target: any Destination
     let outputName: String?
     switch remote {
@@ -110,11 +124,12 @@ public final class Workspace: Sendable {
     let plan = try Plan(
       scope: output.appending(path: outputName ?? "simulation").path,
       key: example.key, remote: target.identifier,
-      inputRevision: digest(Data(example.text.utf8)), policy: Profile.version,
+      inputRevision: digest(Data(example.text.utf8)), policy: example.policy,
       artifact: artifact, previous: last?["revision"], generation: last?["generation"] ?? 0,
       observation: target.observe(artifact))
     let review = Review(
-      example: example, masked: scrubbed.text, rule: Profile.version,
+      example: example, masked: String(decoding: artifact.bytes, as: UTF8.self),
+      rule: example.policy,
       replacements: scrubbed.masks.count, plan: plan,
       masks: scrubbed.masks, outputName: outputName)
     return (review, artifact, target)
@@ -131,15 +146,16 @@ public final class Workspace: Sendable {
       let (review, artifact, target) = try prepare(example, remote, db)
       try review.plan.validate(approval: approval)
       let result = try target.deliver(artifact)
+      let now = clock()
       try db.execute(
         sql: """
-          INSERT INTO receipt (remote, outcome, revision, masked, replacements, rule, item, masks, filename)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO receipt (remote, outcome, revision, masked, replacements, rule, item, masks, filename, recorded)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           """,
         arguments: [
           remote.rawValue, result.rawValue, artifact.revision,
           review.masked, review.replacements, review.rule, example.key,
-          try JSONEncoder().encode(review.masks), review.outputName,
+          try JSONEncoder().encode(review.masks), review.outputName, now.timeIntervalSince1970,
         ])
       let id = Int(db.lastInsertedRowID)
       try db.execute(
@@ -148,7 +164,8 @@ public final class Workspace: Sendable {
           ON CONFLICT(remote, item) DO UPDATE SET generation = excluded.generation, revision = excluded.revision
           """, arguments: [remote.rawValue, example.key, id, artifact.revision])
       return Receipt(
-        id: id, key: example.key, masks: review.masks, outputName: review.outputName,
+        id: id, recordedAt: now, payloadExpired: false, key: example.key, masks: review.masks,
+        outputName: review.outputName,
         remote: remote, outcome: result,
         revision: artifact.revision, masked: review.masked, replacements: review.replacements,
         rule: review.rule)
@@ -166,7 +183,9 @@ public final class Workspace: Sendable {
         let data: Data? = row["masks"]
         let masks = try data.map { try JSONDecoder().decode([Range<Int>].self, from: $0) } ?? []
         return Receipt(
-          id: row["id"], key: row["item"], masks: masks, outputName: row["filename"],
+          id: row["id"], recordedAt: Date(timeIntervalSince1970: row["recorded"]),
+          payloadExpired: row["expired"], key: row["item"], masks: masks,
+          outputName: row["filename"],
           remote: remote, outcome: outcome,
           revision: row["revision"], masked: row["masked"],
           replacements: row["replacements"], rule: row["rule"])

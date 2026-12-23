@@ -23,10 +23,13 @@ public enum PublicationError: Error, Equatable, Sendable {
 
 /// Only the validated output crosses the destination boundary.
 public struct Artifact: Sendable {
+  public enum FileType: String, Sendable { case txt, ics }
+  public let fileType: FileType
   public let bytes: Data
   public var revision: String { digest(bytes) }
 
-  public init(bytes: Data) {
+  public init(bytes: Data, fileType: FileType = .txt) {
+    self.fileType = fileType
     self.bytes = bytes
   }
 }
@@ -72,7 +75,8 @@ public struct Plan: Sendable, Codable {
       change = previous == nil ? .add : .update
     }
     let fields = [
-      scope, key, remote, inputRevision, policy, revision, previous ?? "",
+      scope, key, remote, artifact.fileType.rawValue, inputRevision, policy, revision,
+      previous ?? "",
       String(generation), observation.rawValue, change.rawValue,
     ]
     approval = digest(try JSONEncoder().encode(fields))

@@ -10,7 +10,7 @@ private func temporary<T>(_ body: (URL) throws -> T) throws -> T {
   return try body(root)
 }
 
-@Test(arguments: Example.allCases)
+@Test(arguments: [Example.flight, .delayed, .dinner])
 func deterministic(_ example: Example) throws {
   try temporary { root in
     let workspace = try Workspace(root: root)
@@ -159,5 +159,59 @@ func deterministic(_ example: Example) throws {
     #expect(try Data(contentsOf: path) == Data("external".utf8))
     try Data("another edit".utf8).write(to: sibling)
     #expect(try store.plan(.flight, to: .folderCopy).plan.change == .conflict)
+  }
+}
+
+@Test(arguments: [Example.agenda, .availability])
+func calendarEndToEnd(_ example: Example) throws {
+  try temporary { root in
+    let store = try Workspace(root: root)
+    let preview = try store.plan(example, to: .folder)
+    let name = try #require(preview.outputName)
+    #expect(name.hasSuffix(".ics"))
+    let receipt = try store.push(example, to: .folder, approval: preview.plan.approval)
+    let output = try Data(contentsOf: store.output.appending(path: name))
+    #expect(output == Data(preview.masked.utf8))
+    #expect(receipt.masked == preview.masked)
+    #expect(receipt.masks == preview.masks)
+    #expect(receipt.replacements == (example == .agenda ? 1 : 0))
+    #expect(try store.plan(example, to: .folder).plan.change == .unchanged)
+    #expect(try store.plan(example, to: .discard).plan.change == .add)
+    #expect(!preview.masked.contains("X7K2PQ"))
+    #expect(!preview.masked.contains("4829"))
+  }
+}
+
+@Test func historyCleanupRevalidatesAndKeepsBaselines() throws {
+  try temporary { root in
+    let origin = Date(timeIntervalSince1970: 1_800_000_000)
+    func session(day: Int) throws -> Workspace {
+      try Workspace(root: root, clock: { origin.addingTimeInterval(Double(day) * 86400) })
+    }
+    let initial = try session(day: 0)
+    let plan = try initial.plan(.agenda, to: .folder)
+    let receipt = try initial.push(.agenda, to: .folder, approval: plan.plan.approval)
+    let early = try initial.cleanupPlan()
+    #expect(early.summary.keep == [receipt.id])
+    let month = try session(day: 30)
+    #expect(throws: PublicationError.staleApproval) {
+      try month.cleanup(approval: early.approval)
+    }
+    let preview = try month.cleanupPlan()
+    #expect(preview.summary.metadataOnly == [receipt.id])
+    #expect(try month.history().first?.masked == plan.masked)
+    _ = try month.cleanup(approval: preview.approval)
+    let trimmed = try #require(try month.history().first)
+    #expect(trimmed.payloadExpired)
+    #expect(trimmed.masked.isEmpty && trimmed.masks.isEmpty)
+    #expect(trimmed.rule == receipt.rule)
+    let late = try session(day: 120)
+    let expired = try late.cleanupPlan()
+    #expect(expired.summary.remove == [receipt.id])
+    _ = try late.cleanup(approval: expired.approval)
+    #expect(try late.history().isEmpty)
+    #expect(try late.plan(.agenda, to: .folder).plan.change == .unchanged)
+    let filename = try #require(plan.outputName)
+    #expect(try Data(contentsOf: late.output.appending(path: filename)) == Data(plan.masked.utf8))
   }
 }

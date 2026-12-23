@@ -2,6 +2,10 @@
 
 Start with an internal Swift module. The registry describes sensitive values and formats. Detectors locate candidate regions. A separate policy decides whether a finding is permitted, masked, replaced, withheld or escalated for review. The same detector can protect a published title and flag a fixture export.
 
+## Fixture workbench
+
+The Mac workbench and `drawbridge rules` evaluate the same fictional examples. The executable subset supports literal context labels, an uppercase alphanumeric candidate of 1–32 bytes, a fixed trailing boundary, required letter and digit checks and one excluded prefix. Scans stop at 64 KiB or more than 256 matches. Invalid or incomplete scans block publication. Draft changes do not modify the active profile. Arbitrary regexes, registry enrollment and GitHub export remain design work.
+
 ## A rule in the workbench
 
 Use [GitHub's custom pattern fields](https://docs.github.com/en/code-security/reference/secret-security/custom-patterns) as the authoring model. The before and after expressions constrain the surroundings. Only the secret span is selected. Additional requirements apply to that span. The following notation illustrates the data model without choosing a file format.

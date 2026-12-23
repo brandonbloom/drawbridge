@@ -16,10 +16,11 @@ let package = Package(
   targets: [
     .target(name: "Publication"),
     .target(name: "Scrubbing"),
+    .target(name: "CalendarViews", dependencies: ["Scrubbing"]),
     .target(
       name: "Fixtures",
       dependencies: [
-        "Publication", "Scrubbing", .product(name: "GRDB", package: "GRDB.swift"),
+        "Publication", "Scrubbing", "CalendarViews", .product(name: "GRDB", package: "GRDB.swift"),
       ]),
     .target(name: "Inspector", dependencies: ["Fixtures", "Publication", "Scrubbing"]),
     .executableTarget(
@@ -28,6 +29,8 @@ let package = Package(
         "Fixtures", "Publication", "Scrubbing",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ]),
-    .testTarget(name: "PublicationTests", dependencies: ["Fixtures", "Publication", "Scrubbing"]),
+    .testTarget(
+      name: "PublicationTests",
+      dependencies: ["Fixtures", "Publication", "Scrubbing", "CalendarViews"]),
   ]
 )

@@ -11,7 +11,9 @@ struct Drawbridge: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract: "Review and publish built-in fictional text in an isolated development workspace.",
     version: "0.1.0",
-    subcommands: [Samples.self, Preview.self, Push.self, History.self, Replay.self, Rules.self])
+    subcommands: [
+      Samples.self, Preview.self, Push.self, History.self, Prune.self, Replay.self, Rules.self,
+    ])
 }
 
 struct Options: ParsableArguments {
@@ -112,7 +114,7 @@ struct History: ParsableCommand {
 
 extension Receipt {
   var summary: String {
-    "#\(id) · \(remote.rawValue) · \(outcome.rawValue) · \(masked) · \(replacements) masked · \(rule)"
+    "#\(id) · \(remote.rawValue) · \(outcome.rawValue) · \(payloadExpired ? "Content expired" : masked) · \(replacements) masked · \(rule)"
   }
 }
 
@@ -131,5 +133,34 @@ struct Samples: ParsableCommand {
     } else {
       for example in Example.allCases { print("\(example.rawValue) · \(example.text)") }
     }
+  }
+}
+
+struct Prune: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract:
+      "Preview history retention. Supply a reviewed digest to apply it to local receipts only.")
+
+  @OptionGroup var options: Options
+  @Option(help: "Apply this exact cleanup preview after revalidation.")
+  var approve: String?
+
+  func run() throws {
+    try options.run(
+      { store in
+        if let approve { return try store.cleanup(approval: approve) }
+        return try store.cleanupPlan()
+      },
+      render: { result, _ in
+        let summary = result.summary
+        return [
+          approve == nil ? "Preview only" : "Applied",
+          "Keep: \(summary.keep.count)",
+          "Metadata only: \(summary.metadataOnly)",
+          "Remove: \(summary.remove)",
+          "Publication baselines and files are unaffected.",
+          "Approval: \(result.approval)",
+        ].joined(separator: "\n")
+      })
   }
 }

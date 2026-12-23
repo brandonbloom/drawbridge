@@ -37,3 +37,7 @@ run = "swift run swiftbook list --check"
 [tasks.render]
 description = "Render SwiftBook previews in the project build folder"
 run = 'swift run swiftbook render --output "$DRAWBRIDGE_HOME/.build/renders"'
+
+[tasks."test:calendar"]
+description = "Parse the synthetic feeds independently with Python icalendar (requires uv)"
+run = "uv run scripts/check-calendar.py"

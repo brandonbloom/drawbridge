@@ -4,6 +4,13 @@ import SwiftUI
 struct RuleWorkbench: View {
   @State private var rule = BookingReference.rule
 
+  private var labels: Binding<String> {
+    Binding(
+      get: { rule.before.joined(separator: ",") },
+      set: { rule.before = $0.components(separatedBy: ",") }
+    )
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack {
@@ -14,12 +21,15 @@ struct RuleWorkbench: View {
       Text("Try changes to the booking reference rule. Publication settings stay unchanged.")
         .foregroundStyle(.secondary)
       ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 8) {
           GroupBox {
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
               GridRow {
                 Text("Before").foregroundStyle(.secondary)
-                Text(rule.before.joined(separator: " or ")).font(.body.monospaced())
+                TextField("Comma-separated labels", text: labels)
+                  .font(.body.monospaced()).textFieldStyle(.roundedBorder)
+                  .accessibilityLabel("Comma-separated labels")
+                  .help("Separate literal labels with commas. Spaces are significant.")
               }
               GridRow {
                 Text("Code").foregroundStyle(.secondary)
@@ -60,8 +70,10 @@ struct RuleWorkbench: View {
                 .foregroundStyle(item.passed ? Color.green : Color.orange)
                 .accessibilityLabel(item.passed ? "Passed" : "Failed")
                 VStack(alignment: .leading, spacing: 4) {
-                  Text(item.input).foregroundStyle(.secondary)
-                  Text(item.masked).font(.body.monospaced())
+                  Text(item.input).font(.body.monospaced())
+                  if item.input != item.masked {
+                    Text(item.masked).font(.body.monospaced()).foregroundStyle(.secondary)
+                  }
                   if !item.passed {
                     Text(
                       "Expected \(item.expected.isEmpty ? "no match" : item.expected) · Found \(item.actual.isEmpty ? "no match" : item.actual)"
@@ -83,5 +95,5 @@ struct RuleWorkbench: View {
 }
 
 #Preview("Rule workbench") {
-  RuleWorkbench().frame(width: 620, height: 720)
+  RuleWorkbench().frame(width: 720, height: 590)
 }
