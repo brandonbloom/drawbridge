@@ -4,10 +4,14 @@ import Publication
 
 public enum Remote: String, CaseIterable, Codable, Sendable {
   case discard, folder
+  case folderCopy = "folder-copy"
 }
 
 public struct Receipt: Codable, Sendable, Identifiable {
   public let id: Int
+  public let key: String
+  public let masks: [Range<Int>]
+  public let outputName: String?
   public let remote: Remote
   public let outcome: Outcome
   public let revision: String
@@ -54,59 +58,98 @@ public final class Workspace: Sendable {
           )
           """)
     }
+    migrations.registerMigration("keyed-reviews-v2") { db in
+      try db.execute(
+        sql: """
+          ALTER TABLE receipt ADD COLUMN item TEXT NOT NULL DEFAULT 'journey';
+          ALTER TABLE receipt ADD COLUMN masks BLOB;
+          ALTER TABLE receipt ADD COLUMN filename TEXT;
+          CREATE TABLE baseline (
+              remote TEXT NOT NULL, item TEXT NOT NULL,
+              generation INTEGER NOT NULL, revision TEXT NOT NULL,
+              PRIMARY KEY (remote, item)
+          );
+          """)
+      // Only the dinner fixture had an independent identity in the first build.
+      try db.execute(
+        sql: "UPDATE receipt SET item = 'meal' WHERE revision = ?",
+        arguments: [digest(Data(Example.dinner.text.utf8))])
+      try db.execute(
+        sql: """
+          INSERT INTO baseline
+          SELECT remote, item, id, revision FROM receipt
+          WHERE id IN (SELECT MAX(id) FROM receipt GROUP BY remote, item)
+          """)
+    }
     try migrations.migrate(queue)
   }
 
-  private func destination(_ remote: Remote) throws -> any Destination {
-    switch remote {
-    case .discard: Discard()
-    case .folder: try Folder(url: output)
-    }
-  }
-
-  private func prepare(_ example: Example, _ destination: any Destination, _ db: Database) throws
-    -> (Review, Artifact)
+  private func prepare(_ example: Example, _ remote: Remote, _ db: Database) throws
+    -> (Review, Artifact, any Destination)
   {
-    let (artifact, count) = try Profile.project(example)
+    let scrubbed = try Profile.inspect(example)
+    let artifact = Artifact(bytes: Data(scrubbed.text.utf8))
+    let target: any Destination
+    let outputName: String?
+    switch remote {
+    case .discard:
+      target = Discard()
+      outputName = nil
+    case .folder, .folderCopy:
+      let folder = try Folder(
+        url: output, policy: remote == .folder ? .hold : .preserveBoth,
+        artifact: artifact)
+      outputName = folder.filename(for: artifact)
+      target = folder
+    }
     let last = try Row.fetchOne(
       db,
-      sql: "SELECT id, revision FROM receipt WHERE remote = ? ORDER BY id DESC LIMIT 1",
-      arguments: [destination.identifier])
+      sql: """
+        SELECT generation, revision FROM baseline WHERE remote = ? AND item = ?
+        """, arguments: [target.identifier, example.key])
     let plan = try Plan(
-      scope: output.path, remote: destination.identifier,
+      scope: output.appending(path: outputName ?? "simulation").path,
+      key: example.key, remote: target.identifier,
       inputRevision: digest(Data(example.text.utf8)), policy: Profile.version,
-      artifact: artifact, previous: last?["revision"], generation: last?["id"] ?? 0,
-      observation: destination.observe(artifact))
-    return (
-      Review(
-        example: example, masked: String(decoding: artifact.bytes, as: UTF8.self),
-        rule: Profile.version, replacements: count, plan: plan), artifact
-    )
+      artifact: artifact, previous: last?["revision"], generation: last?["generation"] ?? 0,
+      observation: target.observe(artifact))
+    let review = Review(
+      example: example, masked: scrubbed.text, rule: Profile.version,
+      replacements: scrubbed.masks.count, plan: plan,
+      masks: scrubbed.masks, outputName: outputName)
+    return (review, artifact, target)
   }
 
   public func plan(_ example: Example, to remote: Remote) throws -> Review {
-    try queue.read { db in try prepare(example, destination(remote), db).0 }
+    try queue.read { db in try prepare(example, remote, db).0 }
   }
 
   public func push(_ example: Example, to remote: Remote, approval: String) throws -> Receipt {
     // A short local transaction serializes fixture writers. A file surviving a failed
     // commit is recognized by content on the next plan. Never do network I/O here.
     try queue.write { db in
-      let target = try destination(remote)
-      let (review, artifact) = try prepare(example, target, db)
+      let (review, artifact, target) = try prepare(example, remote, db)
       try review.plan.validate(approval: approval)
       let result = try target.deliver(artifact)
       try db.execute(
         sql: """
-          INSERT INTO receipt (remote, outcome, revision, masked, replacements, rule)
-          VALUES (?, ?, ?, ?, ?, ?)
+          INSERT INTO receipt (remote, outcome, revision, masked, replacements, rule, item, masks, filename)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           """,
         arguments: [
           remote.rawValue, result.rawValue, artifact.revision,
-          review.masked, review.replacements, review.rule,
+          review.masked, review.replacements, review.rule, example.key,
+          try JSONEncoder().encode(review.masks), review.outputName,
         ])
+      let id = Int(db.lastInsertedRowID)
+      try db.execute(
+        sql: """
+          INSERT INTO baseline (remote, item, generation, revision) VALUES (?, ?, ?, ?)
+          ON CONFLICT(remote, item) DO UPDATE SET generation = excluded.generation, revision = excluded.revision
+          """, arguments: [remote.rawValue, example.key, id, artifact.revision])
       return Receipt(
-        id: Int(db.lastInsertedRowID), remote: remote, outcome: result,
+        id: id, key: example.key, masks: review.masks, outputName: review.outputName,
+        remote: remote, outcome: result,
         revision: artifact.revision, masked: review.masked, replacements: review.replacements,
         rule: review.rule)
     }
@@ -120,8 +163,11 @@ public final class Workspace: Sendable {
         else {
           throw PublicationError.invalidWorkspace
         }
+        let data: Data? = row["masks"]
+        let masks = try data.map { try JSONDecoder().decode([Range<Int>].self, from: $0) } ?? []
         return Receipt(
-          id: row["id"], remote: remote, outcome: outcome,
+          id: row["id"], key: row["item"], masks: masks, outputName: row["filename"],
+          remote: remote, outcome: outcome,
           revision: row["revision"], masked: row["masked"],
           replacements: row["replacements"], rule: row["rule"])
       }

@@ -10,7 +10,8 @@ extension Remote: ExpressibleByArgument {}
 struct Drawbridge: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract: "Review and publish built-in fictional text in an isolated development workspace.",
-    version: "0.1.0", subcommands: [Samples.self, Preview.self, Push.self, History.self])
+    version: "0.1.0",
+    subcommands: [Samples.self, Preview.self, Push.self, History.self, Replay.self, Rules.self])
 }
 
 struct Options: ParsableArguments {
@@ -69,8 +70,8 @@ struct Preview: ParsableCommand {
           "\(review.plan.remote) · \(review.plan.change.rawValue)",
           review.masked, "\(review.replacements) masked · \(review.rule)",
         ]
-        if selection.remote == .folder {
-          lines.append(store.output.appending(path: Folder.name(for: review.plan.revision)).path)
+        if let filename = review.outputName {
+          lines.append(store.output.appending(path: filename).path)
         }
         if review.plan.actionable { lines.append("Approval: \(review.plan.approval)") }
         return lines.joined(separator: "\n")

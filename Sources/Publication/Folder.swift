@@ -3,21 +3,46 @@ import Foundation
 
 /// Immutable, content-addressed files in an app-owned directory.
 public final class Folder: Destination {
-  public let identifier = "folder"
+  public enum ConflictPolicy: Sendable { case hold, preserveBoth }
+  public var identifier: String { policy == .hold ? "folder" : "folder-copy" }
+  private let policy: ConflictPolicy
+  private let sibling: Bool
   private let directory: Int32
 
-  public init(url: URL) throws {
+  public init(url: URL, policy: ConflictPolicy = .hold, artifact: Artifact? = nil) throws {
+    self.policy = policy
     directory = open(url.path, O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
     guard directory >= 0 else { throw PublicationError.invalidWorkspace }
+    do {
+      if policy == .preserveBoth, let artifact {
+        sibling =
+          try Self.observe(directory, Self.name(for: artifact.revision), artifact) == .unexpected
+      } else {
+        sibling = false
+      }
+    } catch {
+      close(directory)
+      throw error
+    }
   }
 
   deinit { close(directory) }
 
   public static func name(for revision: String) -> String { revision + ".txt" }
 
+  public func filename(for artifact: Artifact) -> String {
+    sibling ? artifact.revision + "-copy.txt" : Self.name(for: artifact.revision)
+  }
+
   public func observe(_ artifact: Artifact) throws -> Observation {
+    try Self.observe(directory, filename(for: artifact), artifact)
+  }
+
+  private static func observe(_ directory: Int32, _ name: String, _ artifact: Artifact) throws
+    -> Observation
+  {
     let fd = openat(
-      directory, Self.name(for: artifact.revision),
+      directory, name,
       O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
     guard fd >= 0 else {
       if errno == ENOENT { return .absent }
@@ -43,7 +68,7 @@ public final class Folder: Destination {
     try handle.write(contentsOf: artifact.bytes)
     try handle.synchronize()
     try handle.close()
-    let target = Self.name(for: artifact.revision)
+    let target = filename(for: artifact)
     if renameatx_np(directory, temporary, directory, target, UInt32(RENAME_EXCL)) == 0 {
       return .created
     }

@@ -124,3 +124,40 @@ func deterministic(_ example: Example) throws {
   #expect(wins == 1)
   #expect(try first.history().count == 1)
 }
+
+@Test func independentKeysAndHistoricalMasks() throws {
+  try temporary { root in
+    let store = try Workspace(root: root)
+    let meal = try store.plan(.dinner, to: .discard)
+    let flight = try store.plan(.flight, to: .discard)
+    let receipt = try store.push(.flight, to: .discard, approval: flight.plan.approval)
+    #expect(receipt.key == "journey")
+    #expect(receipt.masks.count == 1)
+    _ = try store.push(.dinner, to: .discard, approval: meal.plan.approval)
+    #expect(try store.plan(.flight, to: .discard).plan.change == .unchanged)
+    #expect(try store.plan(.delayed, to: .discard).plan.change == .update)
+    let reopened = try Workspace(root: root)
+    #expect(try reopened.history().last?.masks == flight.masks)
+  }
+}
+
+@Test func copyPolicyBindsApprovedFilename() throws {
+  try temporary { root in
+    let store = try Workspace(root: root)
+    let original = try store.plan(.flight, to: .folderCopy)
+    let path = store.output.appending(path: try #require(original.outputName))
+    try Data("external".utf8).write(to: path)
+    #expect(throws: PublicationError.staleApproval) {
+      try store.push(.flight, to: .folderCopy, approval: original.plan.approval)
+    }
+    #expect(try store.plan(.flight, to: .folder).plan.change == .conflict)
+    let copy = try store.plan(.flight, to: .folderCopy)
+    #expect(copy.outputName != original.outputName)
+    let receipt = try store.push(.flight, to: .folderCopy, approval: copy.plan.approval)
+    let sibling = store.output.appending(path: try #require(receipt.outputName))
+    #expect(try Data(contentsOf: sibling) == Data(copy.masked.utf8))
+    #expect(try Data(contentsOf: path) == Data("external".utf8))
+    try Data("another edit".utf8).write(to: sibling)
+    #expect(try store.plan(.flight, to: .folderCopy).plan.change == .conflict)
+  }
+}

@@ -1,0 +1,87 @@
+import Scrubbing
+import SwiftUI
+
+struct RuleWorkbench: View {
+  @State private var rule = BookingReference.rule
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Text("Rule Workbench").font(.largeTitle.bold())
+        Spacer()
+        Button("Reset") { rule = BookingReference.rule }.disabled(rule == BookingReference.rule)
+      }
+      Text("Try changes to the booking reference rule. Publication settings stay unchanged.")
+        .foregroundStyle(.secondary)
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          GroupBox {
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
+              GridRow {
+                Text("Before").foregroundStyle(.secondary)
+                Text(rule.before.joined(separator: " or ")).font(.body.monospaced())
+              }
+              GridRow {
+                Text("Code").foregroundStyle(.secondary)
+                Stepper(value: $rule.length, in: 1...32) {
+                  Text("[A-Z0-9]{\(rule.length)}").font(.body.monospaced())
+                }
+              }
+              GridRow {
+                Text("After").foregroundStyle(.secondary)
+                Text(rule.after).font(.body.monospaced())
+              }
+              GridRow {
+                Text("Require").foregroundStyle(.secondary)
+                HStack {
+                  Toggle("Digit", isOn: $rule.requireDigit)
+                  Toggle("Letter", isOn: $rule.requireLetter)
+                }
+              }
+              GridRow {
+                Text("Exclude prefix").foregroundStyle(.secondary)
+                TextField("Optional", text: $rule.excludedPrefix)
+                  .textFieldStyle(.roundedBorder).font(.body.monospaced())
+                  .accessibilityLabel("Excluded prefix")
+              }
+            }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+          }
+          switch Result(catching: { try rule.evaluate() }) {
+          case .success(let report):
+            let passing = report.cases.filter(\.passed).count
+            Text("Examples · \(passing) of \(report.cases.count) passed").font(.headline)
+            ForEach(report.cases.indices, id: \.self) { index in
+              let item = report.cases[index]
+              HStack(alignment: .top, spacing: 10) {
+                Image(
+                  systemName: item.passed
+                    ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                )
+                .foregroundStyle(item.passed ? Color.green : Color.orange)
+                .accessibilityLabel(item.passed ? "Passed" : "Failed")
+                VStack(alignment: .leading, spacing: 4) {
+                  Text(item.input).foregroundStyle(.secondary)
+                  Text(item.masked).font(.body.monospaced())
+                  if !item.passed {
+                    Text(
+                      "Expected \(item.expected.isEmpty ? "no match" : item.expected) · Found \(item.actual.isEmpty ? "no match" : item.actual)"
+                    )
+                    .font(.caption.bold())
+                  }
+                }
+              }
+              Divider()
+            }
+          case .failure(let error):
+            Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+              .foregroundStyle(.orange)
+          }
+        }.padding(.top, 8)
+      }
+    }.padding(24)
+  }
+}
+
+#Preview("Rule workbench") {
+  RuleWorkbench().frame(width: 620, height: 720)
+}

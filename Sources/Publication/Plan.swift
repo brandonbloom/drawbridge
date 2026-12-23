@@ -45,6 +45,7 @@ public struct Discard: Destination {
 }
 
 public struct Plan: Sendable, Codable {
+  public let key: String
   public let remote: String
   public let revision: String
   public let generation: Int
@@ -55,9 +56,10 @@ public struct Plan: Sendable, Codable {
   public var actionable: Bool { change == .add || change == .update }
 
   public init(
-    scope: String, remote: String, inputRevision: String, policy: String,
+    scope: String, key: String, remote: String, inputRevision: String, policy: String,
     artifact: Artifact, previous: String?, generation: Int, observation: Observation
   ) throws {
+    self.key = key
     self.remote = remote
     self.generation = generation
     self.observation = observation
@@ -70,7 +72,7 @@ public struct Plan: Sendable, Codable {
       change = previous == nil ? .add : .update
     }
     let fields = [
-      scope, remote, inputRevision, policy, revision, previous ?? "",
+      scope, key, remote, inputRevision, policy, revision, previous ?? "",
       String(generation), observation.rawValue, change.rawValue,
     ]
     approval = digest(try JSONEncoder().encode(fields))

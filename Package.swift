@@ -21,11 +21,11 @@ let package = Package(
       dependencies: [
         "Publication", "Scrubbing", .product(name: "GRDB", package: "GRDB.swift"),
       ]),
-    .target(name: "Inspector", dependencies: ["Fixtures", "Publication"]),
+    .target(name: "Inspector", dependencies: ["Fixtures", "Publication", "Scrubbing"]),
     .executableTarget(
       name: "DrawbridgeCLI",
       dependencies: [
-        "Fixtures", "Publication",
+        "Fixtures", "Publication", "Scrubbing",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ]),
     .testTarget(name: "PublicationTests", dependencies: ["Fixtures", "Publication", "Scrubbing"]),
