@@ -1,0 +1,126 @@
+import Fixtures
+import Foundation
+import Publication
+import Testing
+
+private func temporary<T>(_ body: (URL) throws -> T) throws -> T {
+  let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+  defer { try? FileManager.default.removeItem(at: root) }
+  return try body(root)
+}
+
+@Test(arguments: Example.allCases)
+func deterministic(_ example: Example) throws {
+  try temporary { root in
+    let workspace = try Workspace(root: root)
+    let first = try workspace.plan(example, to: .discard)
+    let second = try workspace.plan(example, to: .discard)
+    #expect(first.plan.approval == second.plan.approval)
+    #expect(first.replacements == (example == .dinner ? 0 : 1))
+    #expect(!first.masked.contains("X7K2PQ"))
+    #expect(first.masked == example.text.replacingOccurrences(of: "X7K2PQ", with: "•••"))
+    #expect(try workspace.history().isEmpty)
+  }
+}
+
+@Test func staleApprovals() throws {
+  try temporary { root in
+    let workspace = try Workspace(root: root)
+    let approval = try workspace.plan(.flight, to: .discard).plan.approval
+    #expect(throws: PublicationError.staleApproval) {
+      try workspace.push(.delayed, to: .discard, approval: approval)
+    }
+    #expect(throws: PublicationError.staleApproval) {
+      try workspace.push(.flight, to: .folder, approval: approval)
+    }
+    let result = try workspace.push(.flight, to: .discard, approval: approval)
+    #expect(result.outcome == .simulated)
+    #expect(try workspace.plan(.flight, to: .discard).plan.change == .unchanged)
+    #expect(try workspace.plan(.flight, to: .folder).plan.change == .add)
+    #expect(try workspace.plan(.delayed, to: .discard).plan.change == .update)
+    #expect(throws: PublicationError.staleApproval) {
+      try workspace.push(.flight, to: .discard, approval: approval)
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: workspace.output.path).isEmpty)
+  }
+}
+
+@Test func restartAndContent() throws {
+  try temporary { root in
+    let first = try Workspace(root: root)
+    let review = try first.plan(.flight, to: .folder)
+    let result = try first.push(.flight, to: .folder, approval: review.plan.approval)
+    let path = first.output.appending(path: Folder.name(for: result.revision))
+    #expect(try Data(contentsOf: path) == Data(review.masked.utf8))
+    let second = try Workspace(root: root)
+    #expect(try second.history().first?.masked == review.masked)
+    #expect(try second.plan(.flight, to: .folder).plan.change == .unchanged)
+    try Data("external edit".utf8).write(to: path)
+    let conflict = try second.plan(.flight, to: .folder)
+    #expect(conflict.plan.change == .conflict)
+    #expect(throws: PublicationError.conflict) {
+      try second.push(.flight, to: .folder, approval: conflict.plan.approval)
+    }
+    #expect(try String(contentsOf: path, encoding: .utf8) == "external edit")
+  }
+}
+
+@Test func lostReceipt() throws {
+  try temporary { root in
+    let store = try Workspace(root: root)
+    let first = try store.plan(.flight, to: .folder)
+    let (artifact, _) = try Profile.project(.flight)
+    let folder = try Folder(url: store.output)
+    #expect(try folder.deliver(artifact) == .created)
+    #expect(throws: PublicationError.staleApproval) {
+      try store.push(.flight, to: .folder, approval: first.plan.approval)
+    }
+    let next = try store.plan(.flight, to: .folder)
+    #expect(
+      try store.push(.flight, to: .folder, approval: next.plan.approval).outcome == .reconciled)
+  }
+}
+
+@Test func symlinkConflict() throws {
+  try temporary { root in
+    let workspace = try Workspace(root: root)
+    let target = root.appending(path: "unrelated")
+    let (artifact, _) = try Profile.project(.flight)
+    try artifact.bytes.write(to: target)
+    let name = Folder.name(for: artifact.revision)
+    try FileManager.default.createSymbolicLink(
+      at: workspace.output.appending(path: name),
+      withDestinationURL: target)
+    #expect(try workspace.plan(.flight, to: .folder).plan.change == .conflict)
+    #expect(throws: PublicationError.conflict) {
+      try Folder(url: workspace.output).deliver(artifact)
+    }
+    #expect(try Data(contentsOf: target) == artifact.bytes)
+  }
+}
+
+@Test func concurrentWriters() async throws {
+  let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let first = try Workspace(root: root)
+  let second = try Workspace(root: root)
+  let token = try first.plan(.flight, to: .discard).plan.approval
+  let wins = try await withThrowingTaskGroup(of: Int.self) { group in
+    for store in [first, second] {
+      group.addTask {
+        do {
+          _ = try store.push(.flight, to: .discard, approval: token)
+          return 1
+        } catch PublicationError.staleApproval {
+          return 0
+        }
+      }
+    }
+    var count = 0
+    for try await result in group { count += result }
+    return count
+  }
+  #expect(wins == 1)
+  #expect(try first.history().count == 1)
+}

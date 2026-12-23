@@ -1,0 +1,36 @@
+import Foundation
+import Publication
+import Scrubbing
+
+public enum Example: String, CaseIterable, Codable, Sendable {
+  case flight, delayed, dinner
+
+  public var text: String {
+    switch self {
+    case .flight: "2–3 PM · Flight UA123 · Confirmation X7K2PQ"
+    case .delayed: "4–5 PM · Flight UA123 · Confirmation X7K2PQ"
+    case .dinner: "6 PM · Dinner with Alex"
+    }
+  }
+}
+
+public struct Review: Codable, Sendable {
+  public let example: Example
+  public let masked: String
+  public let rule: String
+  public let replacements: Int
+  public let plan: Plan
+}
+
+public enum Profile {
+  public static let version = BookingReference.version
+
+  public static func project(_ example: Example) throws -> (Artifact, Int) {
+    let result = BookingReference.scrub(example.text)
+    let expected: Int = example == .dinner ? 0 : 1
+    guard result.masks.count == expected, !result.text.contains("X7K2PQ") else {
+      throw PublicationError.invalidContent
+    }
+    return (Artifact(bytes: Data(result.text.utf8)), result.masks.count)
+  }
+}

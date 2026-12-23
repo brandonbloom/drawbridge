@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+: "${DRAWBRIDGE_HOME:?}"
+cd "$DRAWBRIDGE_HOME"
+xcodegen generate
+xcodebuild -quiet -project Drawbridge.xcodeproj -scheme DrawbridgeDev -configuration Debug \
+    -destination 'platform=macOS' -derivedDataPath .build/mac build

@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+: "${DRAWBRIDGE_HOME:?}"
+cd "$DRAWBRIDGE_HOME"
+python3 - <<'PY'
+import json
+import subprocess
+import uuid
+
+workspace = str(uuid.uuid4())
+
+def run(command, *args, status=0):
+    result = subprocess.run(
+        ["drawbridge", command, "--workspace", workspace, "--json", *args],
+        text=True, capture_output=True)
+    if result.returncode != status:
+        raise RuntimeError(f"{command} exited {result.returncode}: {result.stderr}")
+    return json.loads(result.stderr if status else result.stdout)
+
+review = run("plan")
+assert review["plan"]["change"] == "add"
+assert review["masked"] == "2–3 PM · Flight UA123 · Confirmation •••"
+approval = review["plan"]["approval"]
+assert run("push", "--approve", approval, "--example", "delayed", status=3)["error"] == "staleApproval"
+assert run("push", "--approve", approval)["outcome"] == "simulated"
+assert run("plan")["plan"]["change"] == "unchanged"
+folder = run("plan", "--remote", "folder")
+assert folder["plan"]["change"] == "add"
+assert run("push", "--remote", "folder", "--approve", folder["plan"]["approval"])["outcome"] == "created"
+assert run("plan", "--remote", "folder")["plan"]["change"] == "unchanged"
+history = run("history")
+assert [record["outcome"] for record in history] == ["created", "simulated"]
+assert "X7K2PQ" not in json.dumps(history)
+print("CLI smoke passed · stale approval, discard, folder, restart and history")
+PY

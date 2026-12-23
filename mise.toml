@@ -1,0 +1,39 @@
+[tools]
+xcodegen = "2.49.1"
+
+[env]
+DRAWBRIDGE_HOME = "{{ config_root }}"
+_.path = ["{{ config_root }}/.build/debug"]
+
+[hooks]
+postinstall = "mise run deps"
+
+[tasks.deps]
+description = "Resolve pinned Swift packages and generate the development project"
+run = ["swift package resolve", "xcodegen generate"]
+
+[tasks.build]
+description = "Build the CLI and sandboxed development app"
+run = ["swift build", "scripts/build-app"]
+
+[tasks.test]
+description = "Run synthetic tests and the CLI smoke test"
+run = ["swift test", "scripts/smoke"]
+
+[tasks.ci]
+description = "Build and verify the development workspace"
+depends = ["build"]
+run = "mise run test"
+
+[tasks.dev]
+description = "Launch the development app"
+depends = ["build"]
+run = 'open ".build/mac/Build/Products/Debug/Drawbridge Dev.app"'
+
+[tasks.stories]
+description = "Verify SwiftBook previews for the Mac inspector"
+run = "swift run swiftbook list --check"
+
+[tasks.render]
+description = "Render SwiftBook previews in the project build folder"
+run = 'swift run swiftbook render --output "$DRAWBRIDGE_HOME/.build/renders"'
