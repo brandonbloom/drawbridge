@@ -64,20 +64,25 @@ public final class Folder: Destination {
   }
 
   public func deliver(_ artifact: Artifact) throws -> Outcome {
+    try deliver(artifact) { handle, bytes in
+      try handle.write(contentsOf: bytes)
+      try handle.synchronize()
+    }
+  }
+
+  func deliver(_ artifact: Artifact, stage: (FileHandle, Data) throws -> Void) throws -> Outcome {
     let temporary = ".pending-" + UUID().uuidString
     let fd = openat(directory, temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
     guard fd >= 0 else { throw PublicationError.invalidWorkspace }
     defer { unlinkat(directory, temporary, 0) }
     let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-    try handle.write(contentsOf: artifact.bytes)
-    try handle.synchronize()
+    try stage(handle, artifact.bytes)
     try handle.close()
     let target = filename(for: artifact)
-    if renameatx_np(directory, temporary, directory, target, UInt32(RENAME_EXCL)) == 0 {
-      return .created
-    }
-    guard errno == EEXIST else { throw PublicationError.invalidWorkspace }
+    let created = renameatx_np(directory, temporary, directory, target, UInt32(RENAME_EXCL)) == 0
+    guard created || errno == EEXIST else { throw PublicationError.invalidWorkspace }
+    // A rename alone does not establish what is readable at the destination.
     guard try observe(artifact) == .matching else { throw PublicationError.conflict }
-    return .reconciled
+    return created ? .created : .reconciled
   }
 }

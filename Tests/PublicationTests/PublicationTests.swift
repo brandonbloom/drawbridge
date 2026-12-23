@@ -174,7 +174,15 @@ func calendarEndToEnd(_ example: Example) throws {
     #expect(output == Data(preview.masked.utf8))
     #expect(receipt.masked == preview.masked)
     #expect(receipt.masks == preview.masks)
-    #expect(receipt.replacements == (example == .agenda ? 1 : 0))
+    #expect(receipt.replacements == (example == .agenda ? 2 : 0))
+    let rules = example == .agenda ? [["travel.confirmation@1"], ["meeting.passcode@1"]] : []
+    #expect(preview.maskRules == rules)
+    #expect(receipt.maskRules == rules)
+    #expect(try Workspace(root: root).history().first?.maskRules == rules)
+    for span in receipt.masks {
+      #expect(output[span] == Data("•••".utf8))
+    }
+    #expect(!preview.masked.contains("632951"))
     #expect(try store.plan(example, to: .folder).plan.change == .unchanged)
     #expect(try store.plan(example, to: .discard).plan.change == .add)
     #expect(!preview.masked.contains("X7K2PQ"))
@@ -203,7 +211,7 @@ func calendarEndToEnd(_ example: Example) throws {
     _ = try month.cleanup(approval: preview.approval)
     let trimmed = try #require(try month.history().first)
     #expect(trimmed.payloadExpired)
-    #expect(trimmed.masked.isEmpty && trimmed.masks.isEmpty)
+    #expect(trimmed.masked.isEmpty && trimmed.masks.isEmpty && trimmed.maskRules.isEmpty)
     #expect(trimmed.rule == receipt.rule)
     let late = try session(day: 120)
     let expired = try late.cleanupPlan()

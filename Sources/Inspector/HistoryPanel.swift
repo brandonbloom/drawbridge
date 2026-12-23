@@ -6,6 +6,7 @@ struct HistoryPanel: View {
   @Binding var history: [Receipt]
   let store: Workspace?
   let busy: Bool
+  @State private var selected: Receipt?
   @State private var previewing = false
 
   var body: some View {
@@ -18,12 +19,16 @@ struct HistoryPanel: View {
             if receipt.payloadExpired {
               Label("Content expired", systemImage: "clock")
             } else {
-              Text(receipt.masked).font(.caption.monospaced()).textSelection(.enabled)
+              Button("Review Snapshot…") { selected = receipt }
             }
-            Text("\(receipt.replacements) masked · \(receipt.rule)").font(.caption)
-            Text(receipt.key).font(.caption.monospaced())
-            Text(receipt.outputName ?? receipt.revision).font(.caption.monospaced())
-              .textSelection(.enabled)
+            Text("\(receipt.replacements) masked · \(receipt.key)").font(.caption)
+            ForEach(receipt.maskRules.indices, id: \.self) { index in
+              Text("Mask \(index + 1) · " + receipt.maskRules[index].joined(separator: ", "))
+                .font(.caption.monospaced())
+            }
+            if receipt.maskRules.isEmpty {
+              Text(receipt.rule).font(.caption.monospaced())
+            }
           }.foregroundStyle(.secondary)
         } label: {
           VStack(alignment: .leading) {
@@ -37,6 +42,24 @@ struct HistoryPanel: View {
       Divider()
       Button("Preview Cleanup…") { previewing = true }
         .padding().disabled(busy || store == nil)
+    }
+    .sheet(item: $selected) { receipt in
+      VStack(alignment: .leading, spacing: 12) {
+        HStack {
+          Text("Receipt #\(receipt.id) · \(receipt.remote.title)").font(.title2.bold())
+          Spacer()
+          Button("Done") { selected = nil }.keyboardShortcut(.defaultAction)
+        }
+        Text(receipt.rule).font(.caption.monospaced()).foregroundStyle(.secondary)
+        Divider()
+        ScrollView([.horizontal, .vertical]) {
+          Text(Document.annotated(receipt.masked, masks: receipt.masks))
+            .font(.body.monospaced()).textSelection(.enabled).fixedSize()
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        Divider()
+        Text(receipt.outputName ?? receipt.revision).font(.caption.monospaced())
+          .foregroundStyle(.secondary).textSelection(.enabled)
+      }.padding(24).frame(width: 620, height: 460)
     }
     .sheet(isPresented: $previewing) {
       if let store {

@@ -1,5 +1,6 @@
 import Fixtures
 import Publication
+import Scrubbing
 import SwiftUI
 
 private enum Page: Hashable {
@@ -35,6 +36,7 @@ public struct InspectorView: View {
   @State private var showingHistory = false
   @State private var busy = false
   @State private var stage = Stage.masked
+  @State private var detectorID = BookingReference.rule.id
   @State private var showingSidebar = true
 
   public init() {}
@@ -86,7 +88,7 @@ public struct InspectorView: View {
       ZStack {
         switch page {
         case .sample(let sample): publication(sample)
-        case .detector: RuleWorkbench()
+        case .detector: RuleWorkbench(detectorID: detectorID)
         case .replay: ReplayBrowser()
         case nil: ContentUnavailableView("Select a Sample or Tool", systemImage: "sidebar.left")
         }
@@ -137,8 +139,11 @@ public struct InspectorView: View {
           VStack(alignment: .leading, spacing: 20) {
             Document(
               example: sample, masked: review.masked, masks: review.masks,
-              rule: review.rule, stage: $stage
-            ) { page = .detector }
+              rule: review.rule, stage: $stage, maskRules: review.maskRules
+            ) { id in
+              detectorID = id
+              page = .detector
+            }
             GroupBox {
               VStack(alignment: .leading, spacing: 8) {
                 Label(review.plan.change.rawValue.capitalized, systemImage: "doc.text").bold()

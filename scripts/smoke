@@ -37,12 +37,22 @@ for feed in ("agenda", "availability"):
     assert review["outputName"].endswith(".ics")
     assert "X7K2PQ" not in review["masked"]
     assert "4829" not in review["masked"]
+    assert "632951" not in json.dumps(review)
+    expected = [["travel.confirmation@1"], ["meeting.passcode@1"]] if feed == "agenda" else []
+    assert review["maskRules"] == expected
     assert ("BEGIN:VEVENT" in review["masked"]) == (feed == "agenda")
     assert ("BEGIN:VFREEBUSY" in review["masked"]) == (feed == "availability")
     receipt = run("push", *args, "--approve", review["plan"]["approval"])
     assert receipt["masked"] == review["masked"]
+    assert run("history")[0]["maskRules"] == expected
 assert run("prune")["summary"]["keep"] == [1, 2, 3, 4]
 assert json.loads(subprocess.check_output(["drawbridge", "rules", "--json"]))["passed"]
+entries = json.loads(subprocess.check_output(["drawbridge", "rules", "--list", "--json"]))
+assert {item["id"] for item in entries} == {"meeting.passcode", "travel.confirmation"}
+meeting = ["drawbridge", "rules", "--detector", "meeting.passcode", "--json"]
+assert json.loads(subprocess.check_output(meeting))["passed"]
+draft = subprocess.run(meeting + ["--require-letter"], capture_output=True)
+assert draft.returncode == 1 and not json.loads(draft.stdout)["passed"]
 replay = json.loads(subprocess.check_output(["drawbridge", "replay", "late-ack", "--final", "--json"]))
 assert replay[0]["decision"] == "conflict" and replay[0]["acknowledged"]
 print("CLI smoke passed · approvals, exports, receipts, retention, rules and replay")

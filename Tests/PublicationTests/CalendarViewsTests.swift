@@ -16,11 +16,13 @@ import Testing
     #expect(feed.hasSuffix("END:VCALENDAR\r\n"))
     #expect(!feed.contains("X7K2PQ"))
     #expect(!feed.contains("4829"))
+    #expect(!feed.contains("632951"))
+    #expect(try view.annotatedFixture().detectorIDs.count == (view == .agenda ? 2 : 0))
     #expect(!feed.contains("DESCRIPTION"))
     #expect(view.sourcePreview.contains("X7K2PQ"))
     let rows = lines(feed)
     #expect(rows.allSatisfy { !$0.contains("\n") && !$0.contains("\r") })
-    #expect(rows.contains("DTSTAMP:20260101T120000Z"))
+    #expect(rows.contains("DTSTAMP:20260307T120000Z"))
     var sample = CalendarSnapshot.sample
     sample.events[0].notes = "Private replacement"
     sample.events.reverse()
@@ -36,7 +38,7 @@ import Testing
     #expect(rows.contains("SUMMARY:Flight UA123 · Confirmation •••"))
     #expect(rows.contains("SUMMARY:Check in\\, gate B"))
     let ids = rows.filter { $0.hasPrefix("UID:") }
-    #expect(Set(ids).count == 2)
+    #expect(Set(ids).count == 5)
     let availability = try CalendarView.availability.fixture()
     #expect(ids.allSatisfy { !availability.contains($0) })
     var sample = CalendarSnapshot.sample
@@ -55,8 +57,11 @@ import Testing
     #expect(!feed.contains("VEVENT"))
     #expect(
       lines(feed).filter { $0.hasPrefix("FREEBUSY;") } == [
-        "FREEBUSY;FBTYPE=FREE:20260101T130000Z/20260101T140000Z",
-        "FREEBUSY;FBTYPE=FREE:20260101T150000Z/20260101T160000Z",
+        "FREEBUSY;FBTYPE=FREE:20260307T130000Z/20260307T140000Z",
+        "FREEBUSY;FBTYPE=FREE:20260307T150000Z/20260307T160000Z",
+        "FREEBUSY;FBTYPE=FREE:20260307T163000Z/20260308T150000Z",
+        "FREEBUSY;FBTYPE=FREE:20260308T153000Z/20260309T170000Z",
+        "FREEBUSY;FBTYPE=FREE:20260309T173000Z/20260310T180000Z",
       ])
     var sample = CalendarSnapshot.sample
     sample.events.removeLast()
@@ -68,6 +73,7 @@ import Testing
   @Test func cancellationsAndWindowEdges() throws {
     var sample = CalendarSnapshot.sample
     let view = CalendarView.availability
+    sample.series = []
     let start = sample.window.lowerBound
     let end = sample.window.upperBound
     let middle = start.addingTimeInterval(3600)
@@ -77,10 +83,48 @@ import Testing
     sample.events[0].cancelled = true
     sample.events[1].period = end..<end.addingTimeInterval(1)
     let feed = try view.render(sample)
-    #expect(feed.contains("FREEBUSY;FBTYPE=FREE:20260101T130000Z/20260101T160000Z"))
+    #expect(feed.contains("FREEBUSY;FBTYPE=FREE:20260307T130000Z/20260310T180000Z"))
     #expect(try !CalendarView.agenda.render(sample).contains("VEVENT"))
     sample.events = []
     #expect(try view.render(sample) == feed)
+  }
+
+  @Test func localSeriesExpandsBeforeFiltering() throws {
+    var sample = CalendarSnapshot.sample
+    var series = sample.series[0]
+    let expanded = try series.occurrences()
+    #expect(
+      expanded.map { $0.period.lowerBound.ical } == [
+        "20260307T160000Z", "20260308T150000Z", "20260309T170000Z",
+      ])
+    series.slots[2].change = .scheduled
+    series.slots[3].change = .scheduled
+    let original = try series.occurrences()
+    #expect(original[2].period.lowerBound.ical == "20260309T150000Z")
+    #expect(original[2].agendaID == expanded[2].agendaID)
+    #expect(original[3].period.lowerBound.ical == "20260310T150000Z")
+
+    sample.window = expanded[2].period
+    let feed = try CalendarView.agenda.render(sample)
+    #expect(feed.contains("SUMMARY:Studio practice · Meeting passcode •••"))
+    #expect(try !CalendarView.availability.render(sample).contains("FREEBUSY;"))
+    sample.window = original[2].period
+    #expect(try !CalendarView.agenda.render(sample).contains("VEVENT"))
+    sample.window = original[3].period
+    #expect(try !CalendarView.agenda.render(sample).contains("VEVENT"))
+  }
+
+  @Test(arguments: CalendarView.allCases)
+  func invalidWallTimesBlockPublication(_ view: CalendarView) throws {
+    var sample = CalendarSnapshot.sample
+    sample.series[0].hour = 2
+    sample.series[0].minute = 30
+    #expect(throws: CalendarError.invalidLocalTime) { try view.render(sample) }
+    sample.series[0].firstDay = DateComponents(year: 2026, month: 11, day: 1)
+    sample.series[0].hour = 1
+    #expect(throws: CalendarError.invalidLocalTime) { try view.render(sample) }
+    sample.series[0].slots[0].change = .cancelled
+    _ = try view.render(sample)
   }
 
   @Test func escapesAndFoldsWithoutSplittingUTF8() throws {

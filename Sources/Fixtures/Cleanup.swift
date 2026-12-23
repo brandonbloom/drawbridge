@@ -20,7 +20,7 @@ extension Workspace {
       for id in proposal.summary.metadataOnly {
         try db.execute(
           sql: """
-            UPDATE receipt SET masked = '', masks = NULL, expired = 1 WHERE id = ? AND expired = 0
+            UPDATE receipt SET masked = '', masks = NULL, maskRules = NULL, expired = 1 WHERE id = ? AND expired = 0
             """, arguments: [id])
       }
       for id in proposal.summary.remove {
@@ -36,7 +36,7 @@ extension Workspace {
       db,
       sql: """
         SELECT id, remote, item, recorded,
-               COALESCE(length(masks), 0) + length(CAST(masked AS BLOB)) AS payload,
+               COALESCE(length(masks), 0) + COALESCE(length(maskRules), 0) + length(CAST(masked AS BLOB)) AS payload,
                length(remote || item || revision || rule || outcome || COALESCE(filename, '')) + 64 AS metadata
         FROM receipt
         """

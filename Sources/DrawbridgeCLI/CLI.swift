@@ -72,6 +72,7 @@ struct Preview: ParsableCommand {
           "\(review.plan.remote) · \(review.plan.change.rawValue)",
           review.masked, "\(review.replacements) masked · \(review.rule)",
         ]
+        lines += maskSummary(review.maskRules)
         if let filename = review.outputName {
           lines.append(store.output.appending(path: filename).path)
         }
@@ -112,9 +113,17 @@ struct History: ParsableCommand {
   }
 }
 
+private func maskSummary(_ rules: [[String]]) -> [String] {
+  rules.enumerated().map { index, versions in
+    "Mask \(index + 1) · " + versions.joined(separator: ", ")
+  }
+}
+
 extension Receipt {
   var summary: String {
-    "#\(id) · \(remote.rawValue) · \(outcome.rawValue) · \(payloadExpired ? "Content expired" : masked) · \(replacements) masked · \(rule)"
+    let details =
+      "#\(id) · \(remote.rawValue) · \(outcome.rawValue) · \(payloadExpired ? "Content expired" : masked) · \(replacements) masked · \(rule)"
+    return ([details] + maskSummary(maskRules)).joined(separator: "\n")
   }
 }
 

@@ -13,6 +13,7 @@ public struct Receipt: Codable, Sendable, Identifiable {
   public let payloadExpired: Bool
   public let key: String
   public let masks: [Range<Int>]
+  public let maskRules: [[String]]
   public let outputName: String?
   public let remote: Remote
   public let outcome: Outcome
@@ -95,6 +96,9 @@ public final class Workspace: Sendable {
       try db.execute(
         sql: "UPDATE receipt SET recorded = ?", arguments: [clock().timeIntervalSince1970])
     }
+    migrations.registerMigration("mask-rules-v4") { db in
+      try db.execute(sql: "ALTER TABLE receipt ADD COLUMN maskRules BLOB")
+    }
     try migrations.migrate(queue)
   }
 
@@ -131,7 +135,7 @@ public final class Workspace: Sendable {
       example: example, masked: String(decoding: artifact.bytes, as: UTF8.self),
       rule: example.policy,
       replacements: scrubbed.masks.count, plan: plan,
-      masks: scrubbed.masks, outputName: outputName)
+      masks: scrubbed.masks, maskRules: scrubbed.maskRules, outputName: outputName)
     return (review, artifact, target)
   }
 
@@ -145,17 +149,28 @@ public final class Workspace: Sendable {
     try queue.write { db in
       let (review, artifact, target) = try prepare(example, remote, db)
       try review.plan.validate(approval: approval)
-      let result = try target.deliver(artifact)
+      let result: Outcome
+      if review.plan.observation == .matching {
+        // Recover a lost receipt without staging another copy or recreating a
+        // file removed since the recovery plan was approved.
+        guard try target.observe(artifact) == .matching else {
+          throw PublicationError.staleApproval
+        }
+        result = .reconciled
+      } else {
+        result = try target.deliver(artifact)
+      }
       let now = clock()
       try db.execute(
         sql: """
-          INSERT INTO receipt (remote, outcome, revision, masked, replacements, rule, item, masks, filename, recorded)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO receipt (remote, outcome, revision, masked, replacements, rule, item, masks, filename, recorded, maskRules)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           """,
         arguments: [
           remote.rawValue, result.rawValue, artifact.revision,
           review.masked, review.replacements, review.rule, example.key,
           try JSONEncoder().encode(review.masks), review.outputName, now.timeIntervalSince1970,
+          try JSONEncoder().encode(review.maskRules),
         ])
       let id = Int(db.lastInsertedRowID)
       try db.execute(
@@ -165,7 +180,7 @@ public final class Workspace: Sendable {
           """, arguments: [remote.rawValue, example.key, id, artifact.revision])
       return Receipt(
         id: id, recordedAt: now, payloadExpired: false, key: example.key, masks: review.masks,
-        outputName: review.outputName,
+        maskRules: review.maskRules, outputName: review.outputName,
         remote: remote, outcome: result,
         revision: artifact.revision, masked: review.masked, replacements: review.replacements,
         rule: review.rule)
@@ -182,10 +197,12 @@ public final class Workspace: Sendable {
         }
         let data: Data? = row["masks"]
         let masks = try data.map { try JSONDecoder().decode([Range<Int>].self, from: $0) } ?? []
+        let rules: Data? = row["maskRules"]
+        let maskRules = try rules.map { try JSONDecoder().decode([[String]].self, from: $0) } ?? []
         return Receipt(
           id: row["id"], recordedAt: Date(timeIntervalSince1970: row["recorded"]),
           payloadExpired: row["expired"], key: row["item"], masks: masks,
-          outputName: row["filename"],
+          maskRules: maskRules, outputName: row["filename"],
           remote: remote, outcome: outcome,
           revision: row["revision"], masked: row["masked"],
           replacements: row["replacements"], rule: row["rule"])
