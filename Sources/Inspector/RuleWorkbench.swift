@@ -2,7 +2,18 @@ import Scrubbing
 import SwiftUI
 
 struct RuleWorkbench: View {
-  @State private var rule = BookingReference.rule
+  @State private var rule: DetectorRule
+  private let detectors = DetectorRegistry.builtIn.entries
+
+  init(detectorID: String = BookingReference.rule.id) {
+    _rule = State(
+      initialValue: DetectorRegistry.builtIn.entries.first { $0.id == detectorID }?.rule
+        ?? BookingReference.rule)
+  }
+
+  private var selected: RegisteredDetector {
+    detectors.first { $0.id == rule.id }!
+  }
 
   private var labels: Binding<String> {
     Binding(
@@ -16,10 +27,25 @@ struct RuleWorkbench: View {
       HStack {
         Text("Rule Workbench").font(.largeTitle.bold())
         Spacer()
-        Button("Reset") { rule = BookingReference.rule }.disabled(rule == BookingReference.rule)
+        Button("Reset") { rule = selected.rule }.disabled(rule == selected.rule)
       }
-      Text("Try changes to the booking reference rule. Publication settings stay unchanged.")
-        .foregroundStyle(.secondary)
+      HStack {
+        Picker(
+          "Detector",
+          selection: Binding(
+            get: { rule.id },
+            set: { id in
+              if let entry = detectors.first(where: { $0.id == id }) { rule = entry.rule }
+            }
+          )
+        ) {
+          ForEach(detectors) { entry in Text(entry.name).tag(entry.id) }
+        }
+        .fixedSize()
+        Spacer()
+        Text(selected.version).font(.caption.monospaced()).foregroundStyle(.secondary)
+      }
+      Text("Draft only. Switching detectors discards changes.").foregroundStyle(.secondary)
       ScrollView {
         VStack(alignment: .leading, spacing: 8) {
           GroupBox {

@@ -1,13 +1,12 @@
 /// A narrow built-in detector matching the example rule in RULES.md.
 public enum BookingReference {
-  public static let rule = DetectorRule(
-    id: "travel.confirmation", before: ["Confirmation", "Booking reference"],
-    length: 6, requireDigit: true, requireLetter: true, excludedPrefix: "TEST")
-  public static let version = rule.id + "@1"
+  public static let rule = RegisteredDetector.booking.rule
+  public static let version = RegisteredDetector.booking.version
 
   /// Conceal the entire input on failure. Publication uses the throwing API to hold the record.
   public static func scrub(_ input: String) -> ScrubbedText {
-    (try? rule.scrub(input)) ?? ScrubbedText(text: "•••", masks: [0..<"•••".utf8.count])
+    (try? rule.scrub(input))
+      ?? ScrubbedText(text: "•••", masks: [0..<"•••".utf8.count], detectorIDs: [[rule.id]])
   }
 }
 
@@ -29,21 +28,17 @@ public struct RuleCaseResult: Codable, Equatable, Sendable {
 extension DetectorRule {
   /// Exercise the draft against fixed positive, negative and boundary cases without saving it.
   public func evaluate() throws -> RuleReport {
-    let examples = [
-      ("Flight UA123 · Confirmation X7K2PQ", "X7K2PQ"),
-      ("Booking reference: ABC123", "ABC123"),
-      ("Flight UA123", ""),
-      ("Confirmation TEST01", ""),
-      ("Confirmation 123456", ""),
-      ("Confirmation ABCDEF", ""),
-      ("Confirmation ABC1234", ""),
-    ]
-    let cases = try examples.map { input, expected in
+    guard let entry = DetectorRegistry.builtIn.entries.first(where: { $0.id == id }) else {
+      throw DetectorError.invalidRegistry
+    }
+    let cases = try entry.examples.map { example in
+      let input = example.input
+      let expected = example.expected
       let bytes = Array(input.utf8)
       let matches = try find(in: bytes)
       let actual = matches.map { String(decoding: bytes[$0], as: UTF8.self) }.joined(
         separator: ", ")
-      let masked = ScrubbedText.mask(bytes, at: matches)
+      let masked = ScrubbedText.mask(bytes, at: matches.map { ($0, id) })
       return RuleCaseResult(
         input: input, expected: expected, actual: actual, masked: masked.text,
         passed: actual == expected)

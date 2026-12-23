@@ -1,10 +1,11 @@
 import Foundation
 
 public enum DetectorError: LocalizedError, Equatable {
-  case invalidLength, invalidPrefix, invalidContext, inputLimit, matchLimit
+  case invalidRegistry, invalidLength, invalidPrefix, invalidContext, inputLimit, matchLimit
 
   public var errorDescription: String? {
     switch self {
+    case .invalidRegistry: "Choose a valid detector profile."
     case .invalidLength: "Choose a length from 1 to 32."
     case .invalidPrefix: "Use up to 32 uppercase ASCII letters or digits in the excluded prefix."
     case .invalidContext:
@@ -40,9 +41,9 @@ public struct DetectorRule: Codable, Equatable, Sendable {
   }
 
   /// Find spans in the original input. No partial results escape a failed scan.
-  func find(in input: [UInt8]) throws -> [Range<Int>] {
+  func find(in input: [UInt8], budget: Int = ScrubbedText.matchLimit) throws -> [Range<Int>] {
     try validate()
-    guard input.count <= 65_536 else { throw DetectorError.inputLimit }
+    guard input.count <= ScrubbedText.inputLimit else { throw DetectorError.inputLimit }
     let labels = before.map { Array($0.utf8) }
     var matches: [Range<Int>] = []
     var index = 0
@@ -65,7 +66,7 @@ public struct DetectorRule: Codable, Equatable, Sendable {
         !requireLetter || code.contains(where: \.isUppercase),
         excludedPrefix.isEmpty || !code.starts(with: excludedPrefix.utf8)
       else { continue }
-      guard matches.count < 256 else { throw DetectorError.matchLimit }
+      guard matches.count < budget else { throw DetectorError.matchLimit }
       matches.append(index..<end)
       index = end
     }
@@ -73,9 +74,7 @@ public struct DetectorRule: Codable, Equatable, Sendable {
   }
 
   public func scrub(_ input: String) throws -> ScrubbedText {
-    guard input.utf8.count <= 65_536 else { throw DetectorError.inputLimit }
-    let bytes = Array(input.utf8)
-    return ScrubbedText.mask(bytes, at: try find(in: bytes))
+    try ScrubbedText.scan(input, rules: [self])
   }
 }
 
@@ -92,18 +91,47 @@ public struct ScrubbedText: Sendable, Equatable {
   public let text: String
   public let masks: [Range<Int>]
 
-  static func mask(_ input: [UInt8], at spans: [Range<Int>]) -> Self {
+  /// Sorted IDs of all detectors contributing to each output mask, in mask order.
+  public let detectorIDs: [[String]]
+
+  static let matchLimit = 256
+  static let inputLimit = 65_536
+  typealias Finding = (span: Range<Int>, id: String)
+
+  static func scan(_ input: String, rules: [DetectorRule]) throws -> Self {
+    guard input.utf8.count <= inputLimit else { throw DetectorError.inputLimit }
+    let bytes = Array(input.utf8)
+    var findings: [Finding] = []
+    for rule in rules {
+      let spans = try rule.find(in: bytes, budget: matchLimit - findings.count)
+      findings += spans.map { ($0, rule.id) }
+    }
+    findings.sort { $0.span.lowerBound < $1.span.lowerBound }
+    return mask(bytes, at: findings)
+  }
+
+  /// Merge overlapping findings before substitution. Adjacent masks stay distinct.
+  static func mask(_ input: [UInt8], at findings: [Finding]) -> Self {
     var output: [UInt8] = []
     var regions: [Range<Int>] = []
+    var detectors: [Set<String>] = []
     var cursor = 0
-    for span in spans {
+    for (span, id) in findings {
+      if span.lowerBound < cursor {
+        detectors[detectors.count - 1].insert(id)
+        cursor = max(cursor, span.upperBound)
+        continue
+      }
       output.append(contentsOf: input[cursor..<span.lowerBound])
       let start = output.count
       output.append(contentsOf: "•••".utf8)
       regions.append(start..<output.count)
+      detectors.append([id])
       cursor = span.upperBound
     }
     output.append(contentsOf: input[cursor...])
-    return Self(text: String(decoding: output, as: UTF8.self), masks: regions)
+    return Self(
+      text: String(decoding: output, as: UTF8.self), masks: regions,
+      detectorIDs: detectors.map { $0.sorted() })
   }
 }

@@ -1,6 +1,7 @@
 import Foundation
-import Scrubbing
 import Testing
+
+@testable import Scrubbing
 
 @Test func multipleMasks() {
   let input = "🍎 Cafe\u{301} · Confirmation X7K2PQ, Booking reference: ABC123!"
@@ -94,5 +95,77 @@ func keepNonmatches(_ input: String) {
     let input = "Booking reference ::  ABC123. Confirmation ABC123a / Confirmation:XYZ789"
     let masked = try BookingReference.rule.scrub(input)
     #expect(masked.text == "Booking reference ::  •••. Confirmation ABC123a / Confirmation:•••")
+  }
+}
+
+@Suite struct DetectorRegistryTests {
+  @Test func metadataAndCases() throws {
+    let registry = DetectorRegistry.builtIn
+    #expect(registry.version == "travel.confirmation@1 + meeting.passcode@1")
+    #expect(registry.entries.first?.rule == BookingReference.rule)
+    for entry in registry.entries {
+      let report = try entry.rule.evaluate()
+      #expect(report.passed)
+      #expect(report.cases.contains { !$0.expected.isEmpty })
+      #expect(report.cases.contains { $0.expected.isEmpty })
+      let metadata = try JSONEncoder().encode(entry)
+      let object = try #require(JSONSerialization.jsonObject(with: metadata) as? [String: Any])
+      #expect(Set(object.keys) == ["id", "name", "version", "rule"])
+      #expect(object["id"] as? String == entry.id)
+      #expect(object["version"] as? String == entry.version)
+    }
+  }
+
+  @Test func orderedMasksAreRelativeToScrubbedBytes() throws {
+    let text = "🎶 Meeting passcode 632951 · Confirmation A123BC, Passcode: 321456"
+    let result = try DetectorRegistry.builtIn.scrub(text)
+    #expect(result.text == "🎶 Meeting passcode ••• · Confirmation •••, Passcode: •••")
+    #expect(
+      result.detectorIDs == [["meeting.passcode"], ["travel.confirmation"], ["meeting.passcode"]])
+    #expect(result.detectorIDs.count == result.masks.count)
+    for mask in result.masks {
+      #expect(Array(result.text.utf8)[mask].elementsEqual("•••".utf8))
+    }
+    #expect(try DetectorRegistry.builtIn.scrub(result.text).masks.isEmpty)
+  }
+
+  @Test func overlappingRulesShareOneMask() throws {
+    var extra = RegisteredDetector.meeting.rule
+    extra.before = ["Confirmation"]
+    let entry = RegisteredDetector(name: "Alternate", revision: 2, rule: extra, examples: [])
+    let forward = DetectorRegistry(entries: [.booking, entry])
+    let reverse = DetectorRegistry(entries: [entry, .booking])
+    let text = "Confirmation ABC123"
+    let result = try forward.scrub(text)
+    #expect(result == (try reverse.scrub(text)))
+    #expect(result.text == "Confirmation •••")
+    #expect(result.detectorIDs == [["meeting.passcode", "travel.confirmation"]])
+    #expect(result.masks.count == 1)
+  }
+
+  @Test func scanBudgetIsShared() throws {
+    let registry = DetectorRegistry.builtIn
+    let atLimit = String(repeating: "Confirmation ABC123 Passcode 123456 ", count: 128)
+    #expect(try registry.scrub(atLimit).masks.count == 256)
+    #expect(throws: DetectorError.matchLimit) { try registry.scrub(atLimit + "Passcode 654321") }
+    #expect(throws: DetectorError.inputLimit) {
+      try registry.scrub(String(repeating: "x", count: 65_537))
+    }
+  }
+
+  @Test func invalidProfileCannotReturnPartialResults() throws {
+    for entries: [RegisteredDetector] in [
+      [], [.booking, .booking], Array(repeating: .meeting, count: 17),
+    ] {
+      #expect(throws: DetectorError.invalidRegistry) {
+        try DetectorRegistry(entries: entries).scrub("Confirmation ABC123")
+      }
+    }
+    var invalid = RegisteredDetector.meeting.rule
+    invalid.before = []
+    let bad = RegisteredDetector(name: "Invalid", revision: 2, rule: invalid, examples: [])
+    #expect(throws: DetectorError.invalidContext) {
+      try DetectorRegistry(entries: [.booking, bad]).scrub("Confirmation ABC123")
+    }
   }
 }

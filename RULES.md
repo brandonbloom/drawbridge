@@ -4,7 +4,7 @@ Start with an internal Swift module. The registry describes sensitive values and
 
 ## Fixture workbench
 
-The Mac workbench and `drawbridge rules` evaluate the same fictional examples. The executable subset supports literal context labels, an uppercase alphanumeric candidate of 1–32 bytes, a fixed trailing boundary, required letter and digit checks and one excluded prefix. Scans stop at 64 KiB or more than 256 matches. Invalid or incomplete scans block publication. Draft changes do not modify the active profile. Arbitrary regexes, registry enrollment and GitHub export remain design work.
+Use `drawbridge rules --list --json` to inspect the built-in booking reference and meeting passcode definitions. The Mac workbench and `drawbridge rules --detector meeting.passcode` evaluate the same fictional examples. The executable subset supports literal context labels, an uppercase alphanumeric candidate of 1–32 bytes, a fixed trailing boundary, required letter and digit checks and one excluded prefix. Each text part has a 64 KiB limit and a shared budget of 256 matches across up to 16 detectors. Each detector reads the original input. Overlapping findings share one mask with all contributing detector versions. Invalid or incomplete scans block publication. Draft changes do not modify the active profile. Arbitrary regexes, registry enrollment and GitHub export remain design work.
 
 ## A rule in the workbench
 

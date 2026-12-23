@@ -35,27 +35,39 @@ struct Replay: ParsableCommand {
 
 struct Rules: ParsableCommand {
   static let configuration = CommandConfiguration(
-    abstract: "Test a temporary booking reference rule against fictional examples.")
+    abstract: "List built-in detectors or test a draft against fictional examples.")
 
+  @Flag(help: "List registered detectors and versions.")
+  var list = false
+  @Option(help: "Detector ID from --list.")
+  var detector = BookingReference.rule.id
   @Option(help: "Accepted code length, from 1 to 32.")
-  var length = BookingReference.rule.length
+  var length: Int?
   @Option(help: "Literal label before a code. Repeat for multiple labels.")
   var before: [String] = []
   @Option(help: "Reject codes beginning with this prefix.")
-  var excludedPrefix = BookingReference.rule.excludedPrefix
+  var excludedPrefix: String?
   @Flag(inversion: .prefixedNo, help: "Require a digit in the code.")
-  var requireDigit = true
+  var requireDigit: Bool?
   @Flag(inversion: .prefixedNo, help: "Require an uppercase letter.")
-  var requireLetter = true
+  var requireLetter: Bool?
   @Flag(help: "Emit machine-readable JSON.")
   var json = false
 
   func run() throws {
-    var rule = BookingReference.rule
-    rule.length = length
-    rule.excludedPrefix = excludedPrefix
-    rule.requireDigit = requireDigit
-    rule.requireLetter = requireLetter
+    let entries = DetectorRegistry.builtIn.entries
+    if list {
+      if json { return try emitJSON(entries) }
+      for entry in entries { print("\(entry.version) · \(entry.name)") }
+      return
+    }
+    guard var rule = entries.first(where: { $0.id == detector })?.rule else {
+      throw ValidationError("Unknown detector. See rules --list.")
+    }
+    if let length { rule.length = length }
+    if let excludedPrefix { rule.excludedPrefix = excludedPrefix }
+    if let requireDigit { rule.requireDigit = requireDigit }
+    if let requireLetter { rule.requireLetter = requireLetter }
     if !before.isEmpty { rule.before = before }
     let report: RuleReport
     do {
