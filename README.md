@@ -1,6 +1,6 @@
-# Slatlight
+# Drawbridge
 
-Slatlight is a proposed native Mac app that lets AI agents ask questions about your personal data. You choose what each client can learn. The Mac applies those rules before an answer leaves the device.
+Drawbridge is a proposed native Mac app that lets AI agents ask questions about your personal data. You choose what each client can learn. The Mac applies those rules before an answer leaves the device.
 
 **Design stage.** There is no executable, hosted service or installation step yet.
 
