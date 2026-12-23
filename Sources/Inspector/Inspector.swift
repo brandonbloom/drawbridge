@@ -35,43 +35,55 @@ public struct InspectorView: View {
   @State private var showingHistory = false
   @State private var busy = false
   @State private var stage = Stage.masked
+  @State private var showingSidebar = true
 
   public init() {}
 
+  fileprivate init(page: Page) {
+    _page = State(initialValue: page)
+  }
+
+  private var sidebar: some View {
+    List(selection: $page) {
+      Section("Text samples") {
+        ForEach(Example.allCases.filter { $0.calendar == nil }, id: \.self) { sample in
+          Label(
+            sample.rawValue.capitalized,
+            systemImage: sample == .dinner ? "fork.knife" : "airplane"
+          )
+          .tag(Page.sample(sample))
+        }
+      }
+      Section("Calendar samples") {
+        ForEach(Example.allCases.filter { $0.calendar != nil }, id: \.self) { sample in
+          Label(
+            sample.rawValue.capitalized,
+            systemImage: sample == .agenda ? "calendar" : "calendar.badge.clock"
+          )
+          .tag(Page.sample(sample))
+        }
+      }
+      Section("Tools") {
+        Label("Rule Workbench", systemImage: "text.magnifyingglass").tag(Page.detector)
+        Label("Sync Replay", systemImage: "clock.arrow.2.circlepath").tag(Page.replay)
+      }
+    }
+    .disabled(busy)
+    .listStyle(.sidebar)
+    .frame(minWidth: 180, idealWidth: 200, maxWidth: 300)
+    .safeAreaInset(edge: .bottom) {
+      Label("Synthetic data only", systemImage: "testtube.2")
+        .font(.callout).foregroundStyle(.secondary).padding()
+    }
+  }
+
   public var body: some View {
-    NavigationSplitView {
-      List(selection: $page) {
-        Section("Text samples") {
-          ForEach(Example.allCases.filter { $0.calendar == nil }, id: \.self) { sample in
-            Label(
-              sample.rawValue.capitalized,
-              systemImage: sample == .dinner ? "fork.knife" : "airplane"
-            )
-            .tag(Page.sample(sample))
-          }
-        }
-        Section("Calendar samples") {
-          ForEach(Example.allCases.filter { $0.calendar != nil }, id: \.self) { sample in
-            Label(
-              sample.rawValue.capitalized,
-              systemImage: sample == .agenda ? "calendar" : "calendar.badge.clock"
-            )
-            .tag(Page.sample(sample))
-          }
-        }
-        Section("Tools") {
-          Label("Rule Workbench", systemImage: "text.magnifyingglass").tag(Page.detector)
-          Label("Sync Replay", systemImage: "clock.arrow.2.circlepath").tag(Page.replay)
-        }
+    // Nesting a history inspector in NavigationSplitView clipped both panes on page changes.
+    HSplitView {
+      if showingSidebar {
+        sidebar
       }
-      .disabled(busy)
-      .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-      .safeAreaInset(edge: .bottom) {
-        Label("Synthetic data only", systemImage: "testtube.2")
-          .font(.callout).foregroundStyle(.secondary).padding()
-      }
-    } detail: {
-      Group {
+      ZStack {
         switch page {
         case .sample(let sample): publication(sample)
         case .detector: RuleWorkbench()
@@ -79,18 +91,24 @@ public struct InspectorView: View {
         case nil: ContentUnavailableView("Select a Sample or Tool", systemImage: "sidebar.left")
         }
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .navigationTitle("Drawbridge Dev")
-      .toolbar {
+      .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+      .layoutPriority(1)
+      if showingHistory {
+        HistoryPanel(history: $history, store: store, busy: busy)
+          .frame(minWidth: 220, idealWidth: 275, maxWidth: 380)
+      }
+    }
+    .toolbar {
+      ToolbarItem(placement: .navigation) {
+        Button("Toggle Sidebar", systemImage: "sidebar.left") { showingSidebar.toggle() }
+          .keyboardShortcut("s", modifiers: [.control, .command])
+      }
+      ToolbarItemGroup {
         if case .sample = page {
           Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }
             .disabled(busy)
           Button("History", systemImage: "clock.arrow.circlepath") { showingHistory.toggle() }
         }
-      }
-      .inspector(isPresented: $showingHistory) {
-        HistoryPanel(history: $history, store: store, busy: busy)
-          .inspectorColumnWidth(min: 220, ideal: 275, max: 380)
       }
     }
     .frame(minWidth: 760, minHeight: 500)
@@ -180,4 +198,8 @@ public struct InspectorView: View {
       feedback = "Refresh to check the latest plan."
     }
   }
+}
+
+#Preview("Sync Replay with sidebar") {
+  InspectorView(page: .replay).frame(width: 800, height: 560)
 }
