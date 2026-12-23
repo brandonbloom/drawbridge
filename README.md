@@ -8,7 +8,7 @@ Drawbridge uses [StableVer](https://github.com/brandonbloom/StableVer). The 0.x 
 
 ## Try it
 
-Use macOS 27.2 or later, Xcode 27.3 with Swift 6.4 and Mise. Review the project tasks before trusting them. With Mise activated in the checkout, run these commands.
+Use macOS 27.0 or later, Xcode 27.3 with Swift 6.4 and Mise. Review the project tasks before trusting them. With Mise activated in the checkout, run these commands.
 
 ```sh
 mise install

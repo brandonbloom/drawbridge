@@ -4,7 +4,7 @@ These are build targets and design choices for a proposed app. Verify them in a 
 
 ## Build and release
 
-- **T101–T109.** Target the development Mac's generation. Use macOS 27.2 for the app and 27.0 for the shared package to support the SwiftBook renderer, Xcode 27.3 with the macOS 27.3 SDK, Swift 6.4.4 and Swift 6 strict concurrency. Use SwiftPM targets in one repository, XcodeGen for the app project and Mise for tool versions and tasks. Start with the toolchain's swift-format for formatting and linting. Prefer system frameworks and small dependencies.
+- **T101–T109.** Target the development Mac's generation. Use macOS 27.0 for both the app and shared package to support the hosted Xcode 27 runner and SwiftBook renderer, Xcode 27.3 with the macOS 27.3 SDK, Swift 6.4.4 and Swift 6 strict concurrency. Use SwiftPM targets in one repository, XcodeGen for the app project and Mise for tool versions and tasks. Start with the toolchain's swift-format for formatting and linting. Prefer system frameworks and small dependencies.
 - **T110–T113.** Use GitHub Actions on GitHub-hosted Macs for public checks. Verify the required SDK and compiler on a clean runner before relying on it. Keep public contributions on synthetic fixtures with read-only repository access and no signing credentials. Document APIs with DocC. Distribute signed, [notarized direct downloads](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) from a separate trusted release workflow. Evaluate Xcode Cloud and App Store Connect for signed builds when useful. Keep account configuration private and use a single uploader. Defer TestFlight and automatic updates.
 
 ## CLI-first delivery and plug-ins

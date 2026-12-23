@@ -6,7 +6,7 @@ targets:
   DrawbridgeDev:
     type: application
     platform: macOS
-    deploymentTarget: "27.2"
+    deploymentTarget: "27.0"
     sources: [App]
     dependencies:
       - package: DrawbridgeKit
