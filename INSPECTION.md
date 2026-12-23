@@ -53,7 +53,11 @@ For the first implementation, propose keeping manual edits scoped to the reviewe
 
 ### Beyond text
 
-Text is the only v0 content handler. For v1, explore an image canvas with selectable regions, permanent pixel redaction and metadata removal. OCR can feed text detectors if every match maps back to image coordinates. Check the rendered file, thumbnails and embedded originals. Defer multi-page documents, audio and video until a concrete use case requires them.
+Text is the only v0 content handler. For v1, pair a selectable image canvas with a metadata review. Apply EXIF orientation to the pixels before OCR and region selection so the mask covers the same pixels in the final export. Render permanent redactions into a fresh, single image.
+
+Default to dropping all source metadata, including EXIF, GPS, maker notes, IPTC and XMP. Show field names and actions in the inspector and CLI, such as “GPS coordinates removed” or “Orientation applied”. Keep stripped values out of logs and receipts. Allow only explicitly approved output properties generated during encoding. Exclude source thumbnails, embedded previews, originals and sidecars. Reopen the exact proposed bytes for preview and validation. Hold publication if the result cannot be fully inspected.
+
+Defer multi-page documents, audio and video until a concrete use case requires them.
 
 ## Other views
 

@@ -89,7 +89,9 @@ Test a subscription through an existing host or an existing calendar service onl
 
 ## v1 candidate — Images
 
-Add an image handler and evaluate Photos with a selected album. Test OCR-to-pixel mapping, permanent redaction, embedded originals and metadata stripping. Use the second handler to refine the content interface before exposing a plug-in SDK.
+Add an image handler and evaluate Photos with a selected album. Implement [pixel and metadata review](INSPECTION.md#beyond-text) in the CLI and Mac inspector. Use the second handler to refine the content interface before exposing a plug-in SDK.
+
+**Exit:** Seed synthetic images with EXIF GPS coordinates, capture times, device serial numbers, maker notes, IPTC captions, XMP tags and an unredacted thumbnail. Test rotated and mirrored images through OCR and permanent masking. Independently parse and decode the final export. Verify mask placement, allowlisted output properties only, no embedded originals or previews, and no sidecar files. Check that stripped values never reach logs or receipts.
 
 ## Deferred decisions
 
