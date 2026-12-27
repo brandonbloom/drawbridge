@@ -2,6 +2,14 @@
 
 Drawbridge prepares a limited view of a source on the Mac and pushes it to a remote. A remote is a destination with a defined audience, publication policy and synchronization contract. The Mac initiates transfers. There is no inbound agent API, tunnel to local tools or queue of arbitrary queries for the Mac to execute.
 
+## Shared document filing and redaction
+
+A finance app could use Drawbridge’s redaction tools locally when preparing a document for review. The same app could contribute its document intake and organization code to a separate filing SDK. A standalone filing app, the finance app and a household paperwork app could all use that SDK. Each app would choose its own filing rules, library and access permissions.
+
+For example, a furnace invoice serves two purposes. Finance needs the vendor, total and payment date. A home maintenance record needs the equipment model, service date and warranty terms. Both workflows can reuse document intake, classification and revision tracking without granting either app access to the other’s library.
+
+The filing engine owns the original and its revisions. An authorized app can pass selected content to an in-process redaction module and review a scrubbed copy without configuring a remote. Filing a document grants no permission to publish it. If the user chooses to share a copy, Drawbridge applies the destination policy and validates the final bytes before approval.
+
 ## Two planes
 
 | | Control plane | Data plane |

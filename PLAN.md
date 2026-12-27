@@ -80,6 +80,7 @@ Test a subscription through an existing host or an existing calendar service onl
 
 ## Independent follow-ups
 
+- **Shared filing app and SDK.** Explore extracting document intake, classification and revision tracking from a finance app into a separate filing engine. Test [local redaction and independent filing workflows](DESIGN.md#shared-document-filing-and-redaction) with one fictional invoice. Verify that finance and household apps can file it under different rules, review a scrubbed copy offline and leave the original intact without sharing libraries or triggering a push.
 - **Multi-device control-plane sync.** Prototype app-encrypted CloudKit settings with iCloud Keychain. Test two Macs, key loss, offline conflicts, work separation and publisher handoff without duplicate pushes. Preserve single-Mac operation without iCloud.
 - **Universal Feedback Bus.** Adopt [UFB](https://ufb.brandonbloom.name) when ready. Validate the actual outbound report against the reviewed preview with synthetic canaries. Keep feedback optional and separate from local debugging.
 - **Detector enhancements.** Add contextual matching and evaluate automatic enrollment separately from explicit registration. Test stale manual masks before considering persistence across edits.
