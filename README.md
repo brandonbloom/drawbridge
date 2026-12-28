@@ -64,24 +64,7 @@ The availability view merges overlapping appointments. The briefing permits titl
 
 ## DrawbridgeKit
 
-DrawbridgeKit is a Swift library for other apps. It has one feature: a check that refuses real-data work when it finds a coding agent's markers in the environment. It supports macOS 27 and iOS, and the library itself has no dependencies.
-
-Add this repository to a Swift package or Xcode project, pinned to an exact revision, and link the `DrawbridgeKit` product. Run the check before opening any private data:
-
-```swift
-import DrawbridgeKit
-
-switch AgentCheck.run() {
-case .clear:
-  openLibrary()
-case .refused(let signal):
-  showRefusal("Real data is unavailable: found \(signal.rawValue) markers.")
-}
-```
-
-The app decides how to present a refusal. Offer fictional data and no way to continue. In tests, pass `environment:` so that results do not depend on where the tests run.
-
-The check mainly protects command-line tools. An app or helper opened through macOS does not inherit a shell's markers, and an iOS app has none. It prevents accidents and is [not a security boundary](SECURITY.md#coding-agents).
+DrawbridgeKit is a Swift library that brings Drawbridge's protections to other apps, starting with a check that refuses real-data work in a coding agent's environment. See the [DocC guide](Sources/DrawbridgeKit/DrawbridgeKit.docc/DrawbridgeKit.md) for setup, usage and limits.
 
 ## Design guide
 
