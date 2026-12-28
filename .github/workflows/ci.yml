@@ -10,6 +10,9 @@ jobs:
   mac:
     runs-on: xcode-27
     timeout-minutes: 30
+    env:
+      # SwiftBook's snapshot images are in Git LFS. Builds do not need them.
+      GIT_LFS_SKIP_SMUDGE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
