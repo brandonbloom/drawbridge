@@ -10,7 +10,7 @@ If a credential leaks, revoke or rotate it immediately. Stop further publication
 
 ## Proposed production boundary
 
-These are design requirements for the first real-data integration. They describe safeguards to build and test. No production guard exists in this repository yet.
+These are design requirements for the first real-data integration. They describe safeguards to build and test. The [coding-agent check](#coding-agents) exists as a library. No other production guard exists in this repository, and no command here opens real data.
 
 | Environment | Data | Allowed destinations |
 | --- | --- | --- |
@@ -24,7 +24,9 @@ Apply real-data safeguards to private testing as well as production. Use distinc
 
 Default to synthetic state. Before opening sensitive storage, resolving credentials, requesting source permissions or sending data, refuse real-data operations in a detected agent environment. Include read-only diagnostics, private bundles and helper entry points. Report the kind of signal and offer synthetic replay. Never print environment values. Provide no force flag, interactive bypass or environment override.
 
-Maintain a small, tested list of signals. Start with Codex markers such as `CODEX_SHELL=1`, `CODEX_THREAD_ID` and `CODEX_SANDBOX`, [Claude Code markers](https://code.claude.com/docs/en/env-vars) such as `CLAUDECODE=1` and `CLAUDE_CODE_SESSION_ID`, and [cross-agent conventions](https://huggingface.co/docs/hub/en/agents-overview) such as `AI_AGENT` and `AGENT`. Account for ambiguous markers and document false positives.
+Maintain a small, tested list of signals. Cover Codex, [Claude Code](https://code.claude.com/docs/en/env-vars), other common coding agents and [cross-agent conventions](https://huggingface.co/docs/hub/en/agents-overview). Account for ambiguous markers and document false positives.
+
+DrawbridgeKit implements this check. [AgentCheck](Sources/DrawbridgeKit/AgentCheck.swift) holds the only marker list, and the [DocC guide](Sources/DrawbridgeKit/DrawbridgeKit.docc/DrawbridgeKit.md) documents its limits and false positives.
 
 These checks prevent accidents. A missing marker proves nothing about the caller. Test independent access controls with missing markers, indirect app launches, helper processes and copied files. Keep production data encrypted and bind its classification to the artifact. Moving or renaming a file cannot downgrade it. Reject unclassified or tampered bundles in the development runner.
 

@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+: "${DRAWBRIDGE_HOME:?}"
+cd "$DRAWBRIDGE_HOME"
+swift build --target DrawbridgeKit --scratch-path .build/ios \
+  --triple arm64-apple-ios --sdk "$(xcrun --sdk iphoneos --show-sdk-path)"

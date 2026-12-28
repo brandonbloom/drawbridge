@@ -13,8 +13,8 @@ description = "Resolve pinned Swift packages and generate the development projec
 run = ["swift package resolve", "xcodegen generate"]
 
 [tasks.build]
-description = "Build the CLI and sandboxed development app"
-run = ["swift build", "scripts/build-app"]
+description = "Build the CLI, DrawbridgeKit for iOS and the sandboxed development app"
+run = ["swift build", "scripts/build-ios", "scripts/build-app"]
 
 [tasks.test]
 description = "Run synthetic tests and the CLI smoke test"

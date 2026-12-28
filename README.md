@@ -62,6 +62,10 @@ Imagine a 2–3 PM invitation titled `Flight UA123 · Confirmation X7K2PQ`. The 
 
 The availability view merges overlapping appointments. The briefing permits titles, masks the booking reference and omits notes. Neither client can ask the Mac to fetch the missing details. The inspector can explain each decision using the same plan that drives the push.
 
+## DrawbridgeKit
+
+DrawbridgeKit is a Swift library that brings Drawbridge's protections to other apps, starting with a check that refuses real-data work in a coding agent's environment. See the [DocC guide](Sources/DrawbridgeKit/DrawbridgeKit.docc/DrawbridgeKit.md) for setup, usage and limits.
+
 ## Design guide
 
 - [System design](DESIGN.md) covers remotes, push and pull, control-plane sync and source integrations.
