@@ -62,6 +62,27 @@ Imagine a 2–3 PM invitation titled `Flight UA123 · Confirmation X7K2PQ`. The 
 
 The availability view merges overlapping appointments. The briefing permits titles, masks the booking reference and omits notes. Neither client can ask the Mac to fetch the missing details. The inspector can explain each decision using the same plan that drives the push.
 
+## DrawbridgeKit
+
+DrawbridgeKit is a Swift library for other apps. It has one feature: a check that refuses real-data work when it finds a coding agent's markers in the environment. It supports macOS 27 and iOS, and the library itself has no dependencies.
+
+Add this repository to a Swift package or Xcode project, pinned to an exact revision, and link the `DrawbridgeKit` product. Run the check before opening any private data:
+
+```swift
+import DrawbridgeKit
+
+switch AgentCheck.run() {
+case .clear:
+  openLibrary()
+case .refused(let signal):
+  showRefusal("Real data is unavailable: found \(signal.rawValue) markers.")
+}
+```
+
+The app decides how to present a refusal. Offer fictional data and no way to continue. In tests, pass `environment:` so that results do not depend on where the tests run.
+
+The check mainly protects command-line tools. An app or helper opened through macOS does not inherit a shell's markers, and an iOS app has none. It prevents accidents and is [not a security boundary](SECURITY.md#coding-agents).
+
 ## Design guide
 
 - [System design](DESIGN.md) covers remotes, push and pull, control-plane sync and source integrations.

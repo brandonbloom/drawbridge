@@ -5,6 +5,7 @@ let package = Package(
   name: "Drawbridge",
   platforms: [.macOS("27.0")],
   products: [
+    .library(name: "DrawbridgeKit", targets: ["DrawbridgeKit"]),
     .library(name: "Inspector", targets: ["Inspector"]),
     .executable(name: "drawbridge", targets: ["DrawbridgeCLI"]),
   ],
@@ -14,6 +15,7 @@ let package = Package(
     .package(url: "https://github.com/brandonbloom/SwiftBook.git", exact: "0.9.2"),
   ],
   targets: [
+    .target(name: "DrawbridgeKit"),
     .target(name: "Publication"),
     .target(name: "Scrubbing"),
     .target(name: "CalendarViews", dependencies: ["Scrubbing"]),
@@ -29,6 +31,7 @@ let package = Package(
         "Fixtures", "Publication", "Scrubbing",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ]),
+    .testTarget(name: "DrawbridgeKitTests", dependencies: ["DrawbridgeKit"]),
     .testTarget(
       name: "PublicationTests",
       dependencies: ["Fixtures", "Publication", "Scrubbing", "CalendarViews"]),
